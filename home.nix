@@ -7,7 +7,24 @@ let
     enableGitLab = true;
     enableCodex = false;
   };
-  t3code = pkgs.t3code.override t3codeOptions;
+  # T3's preview browser is a generic Linux Chrome that it downloads into
+  # ~/.t3/tools. `t3 browser setup` would install its libraries with apt-get,
+  # which NixOS lacks, so the `t3` wrapper hands them to nix-ld instead. Only
+  # T3 and what it starts see them; the desktop app is not affected.
+  t3BrowserLibs = with pkgs; [
+    glib nspr nss atk at-spi2-atk at-spi2-core dbus expat libgbm alsa-lib
+    libxkbcommon systemd
+    libx11 libxcomposite libxdamage libxext libxfixes libxrandr libxcb
+  ];
+  t3code = (pkgs.t3code.override t3codeOptions).overrideAttrs (old: {
+    # --set-default first: setting the variable at all replaces nix-ld's own
+    # default directory, so keep that one when nothing else has set it.
+    postFixup = (old.postFixup or "") + ''
+      wrapProgram $out/bin/t3 \
+        --set-default NIX_LD_LIBRARY_PATH /run/current-system/sw/share/nix-ld/lib \
+        --suffix NIX_LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath t3BrowserLibs}
+    '';
+  });
   localOcr = pkgs.callPackage ./pkgs/local-ocr/package.nix { };
 in
 
