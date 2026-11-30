@@ -8,9 +8,6 @@
 #         closure, which also catches broken hashes, failing builds and
 #         packages missing from the binary caches. Slow (it downloads tens of
 #         GB) and needs most of the runner's disk, hence not on every push.
-#
-# local-ci is a git+file input that only exists on BLACK-BOX, so both jobs
-# swap in the no-op stub from ci/local-ci-stub (never written to flake.lock).
 name: check
 
 on:
@@ -23,7 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  OVERRIDE: --override-input local-ci path:./ci/local-ci-stub
   TOPLEVEL: .#nixosConfigurations.BLACK-BOX.config.system.build.toplevel
 
 jobs:
@@ -40,27 +36,23 @@ jobs:
             extra-trusted-public-keys = cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=
 
       - name: flake.lock is consistent with flake.nix
-        # Re-lock (only the stub can change) and compare everything but the
-        # local-ci node: a hand-edited or stale lock shows up as a diff.
+        # Re-lock and compare: a hand-edited or stale lock shows up as a diff.
         run: |
-          jq -S 'del(.nodes["local-ci"])' flake.lock > /tmp/before.json
-          nix flake lock $OVERRIDE
-          jq -S 'del(.nodes["local-ci"])' flake.lock > /tmp/after.json
-          git checkout flake.lock
-          diff -u /tmp/before.json /tmp/after.json
+          nix flake lock
+          git diff --exit-code flake.lock
 
       - name: nix flake check (evaluate everything)
-        run: nix flake check --no-build --no-write-lock-file $OVERRIDE
+        run: nix flake check --no-build --no-write-lock-file
 
       - name: No evaluation warnings
         # Deprecations (renamed options, changed stateVersion defaults, ...)
         # only print a warning; fail here so they get resolved, not ignored.
         run: |
-          nix eval --raw --no-write-lock-file $OVERRIDE "$TOPLEVEL.drvPath" 2> eval.log >/dev/null || { cat eval.log; exit 1; }
+          nix eval --raw --no-write-lock-file "$TOPLEVEL.drvPath" 2> eval.log >/dev/null || { cat eval.log; exit 1; }
           if grep -q 'evaluation warning' eval.log; then cat eval.log; exit 1; fi
 
       - name: What a build would fetch / compile
-        run: nix build --dry-run --no-write-lock-file $OVERRIDE "$TOPLEVEL" 2>&1 | tail -n 60
+        run: nix build --dry-run --no-write-lock-file "$TOPLEVEL" 2>&1 | tail -n 60
 
   build:
     needs: eval
@@ -87,7 +79,7 @@ jobs:
             keep-going = true
 
       - name: Build the full system
-        run: nix build --no-link --print-build-logs --no-write-lock-file $OVERRIDE "$TOPLEVEL"
+        run: nix build --no-link --print-build-logs --no-write-lock-file "$TOPLEVEL"
 
       - name: Disk usage
         if: always()

@@ -34,17 +34,6 @@
     # Deliberately NOT following our nixpkgs: the newer llama.cpp is the point.
     nixpkgs-llama.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
 
-    # On-demand CI from this PC: `local-ci build` (images to ghcr.io) and
-    # `local-ci test` (tests for pull requests), as user timers that ask before
-    # running.
-    # git+file, so changes must be committed there and then picked up with
-    # `nix flake update local-ci`.
-    # That path only exists on BLACK-BOX: GitHub Actions and a from-scratch
-    # install evaluate with `--override-input local-ci path:./ci/local-ci-stub`
-    # instead (see .github/workflows/check.yml and docs/INSTALL.md).
-    local-ci.url = "git+file:///home/komatrich/Tools/local-ci";
-    local-ci.inputs.nixpkgs.follows = "nixpkgs";
-
     # Herdr — agent runtime / terminal workspace manager (https://herdr.dev).
     # Builds from source (Rust), so it deliberately does NOT follow our
     # nixpkgs: upstream pins nixos-unstable plus the rust-overlay toolchain it
@@ -68,7 +57,6 @@
     impermanence,
     disko,
     claude-code-nix,
-    local-ci,
     herdr,
     t3code,
     ...
@@ -98,9 +86,6 @@
           disko.nixosModules.disko
           home-manager.nixosModules.home-manager
           impermanence.nixosModules.impermanence
-          # home.nix is imported by configuration.nix, which has no flake
-          # inputs in scope; hand local-ci through to it.
-          { home-manager.extraSpecialArgs = { inherit local-ci; }; }
           ./configuration.nix
         ];
       };

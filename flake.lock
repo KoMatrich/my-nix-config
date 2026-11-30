@@ -103,26 +103,6 @@
         "type": "github"
       }
     },
-    "local-ci": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1790949536,
-        "narHash": "sha256-m6QQOS0RRERcxTanT35Y0iym5zZVVxL+vh+RemVrX94=",
-        "ref": "refs/heads/main",
-        "rev": "b6df4eccb55f3ddda2c02324b7e1290718d3703b",
-        "revCount": 18,
-        "type": "git",
-        "url": "file:///home/komatrich/Tools/local-ci"
-      },
-      "original": {
-        "type": "git",
-        "url": "file:///home/komatrich/Tools/local-ci"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795371335,
@@ -194,7 +174,6 @@
         "herdr": "herdr",
         "home-manager": "home-manager",
         "impermanence": "impermanence",
-        "local-ci": "local-ci",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-llama": "nixpkgs-llama",
         "t3code": "t3code"

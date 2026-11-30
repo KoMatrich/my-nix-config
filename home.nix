@@ -1,4 +1,4 @@
-{ config, pkgs, local-ci, ... }:
+{ config, pkgs, ... }:
 
 let
   t3codeOptions = {
@@ -12,21 +12,6 @@ let
 in
 
 {
-    imports = [
-      local-ci.homeModules.default
-    ];
-
-    # The `local-ci` command, plus user timers that check GitHub and ask
-    # (desktop notification) before building images or running PR tests.
-    # Repos, images and settings live in config.toml, read on every run;
-    # see ~/Tools/local-ci/README.md and docs/operations.md.
-    services.local-ci = {
-      enable = true;
-      configFile = "${config.home.homeDirectory}/Tools/local-ci/config.toml";
-      build.enable = false; # local-ci-build: new commits missing from the registry
-      test.enable = false; # local-ci-test: enable once config.toml has a [repo.test]
-    };
-
     # home.username / home.homeDirectory are set by the home-manager NixOS
     # module from users.users.<name> (configuration.nix).
 

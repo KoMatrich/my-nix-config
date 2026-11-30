@@ -18,7 +18,7 @@ NixOS system flake for host `BLACK-BOX` (single-user desktop/workstation, i5-930
 | `gc` | `nh clean all --keep-since 7d --keep 5 --no-direnv` — prune old generations. Dev-shell GC roots are excluded and expire on their own 30-day timer (`apps/devshells.nix`). |
 | `cheat` | In-terminal listing of every alias below, generated from the same source as `docs/CHEATSHEET.md` — the two cannot drift apart. |
 
-There is no test suite or linter configured for this repo; correctness is "does it evaluate and does `nh os build` succeed." GitHub Actions (`.github/workflows/check.yml`) evaluates every push and builds the full system (incl. specialisations) on pull requests; it overrides `local-ci` with the no-op stub in `ci/local-ci-stub/` because the real input is a local path. Reproduce locally with `nix flake check --override-input local-ci path:./ci/local-ci-stub`. `nix fmt <file>` formats with nixfmt (not yet applied repo-wide).
+There is no test suite or linter configured for this repo; correctness is "does it evaluate and does `nh os build` succeed." GitHub Actions (`.github/workflows/check.yml`) evaluates every push and builds the full system (incl. specialisations) on pull requests. Reproduce locally with `nix flake check`. `nix fmt <file>` formats with nixfmt (not yet applied repo-wide).
 
 Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devshell-clean`, etc.) are all defined in one place, `system/shell.nix`, as a single `aliasGroups` list that generates both the real zsh aliases and the `cheat`/`docs/CHEATSHEET.md` text — add a new alias there, not directly in `.zshrc` or only in the docs.
 
@@ -28,7 +28,7 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 - `apps/*.nix` — optional software/features (steam, virtualization, llm, devshells, tailscale, ...)
 - `desktop/*.nix` — desktop environment. Both `gnome.nix` and `hyprland.nix` are always imported (via `desktop/default.nix`) and gated on `desktop.environment`; GNOME is the default system, Hyprland is the `hyprland` specialisation (second boot entry). Add desktop-specific settings inside the right file's `lib.mkIf`, not in `configuration.nix`.
 - `system/*.nix` — core OS behavior (zfs, firewall, power, sleep, shell, replication, zerotier, notify). `system/notify.nix` provides `notify-failure@%n.service` — add `systemd.services.<name>.onFailure = [ "notify-failure@%n.service" ];` to anything that should alert on failure. The user name is `config.local.user` (`system/user.nix`); use it instead of hardcoding `komatrich`.
-- `home.nix` — home-manager config for user `komatrich`, imported via `home-manager.users.komatrich` in `configuration.nix` (it has no flake inputs in scope itself; `local-ci` is threaded in via `home-manager.extraSpecialArgs` in `flake.nix`)
+- `home.nix` — home-manager config for user `komatrich`, imported via `home-manager.users.komatrich` in `configuration.nix` (it has no flake inputs in scope itself)
 
 **Disk/impermanence model** ("erase your darlings" — full detail in `docs/DISK-LAYOUT.md`): root (`/`) is ZFS-rolled-back to an empty snapshot on every boot; only `/home`, `/persist`, `/nix` and `/games` survive. If a change needs a path outside `/home` to persist across reboots, add it to `apps/impermanence.nix` — find what needs persisting with the `fsdiff` alias. `/etc/nixos` itself lives on `/persist` (bind-mounted), which is why the git repo survives a reboot.
 
@@ -36,7 +36,6 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 
 **Flake inputs with non-obvious pinning** (see comments in `flake.nix` for the why on each):
 - `nixpkgs-llama` deliberately does **not** follow the main `nixpkgs` — it needs a newer llama.cpp than `nixos-26.05` ships.
-- `local-ci` is a `git+file:///home/...` input pointing at a sibling repo under `~/Tools/`. Changes there need to be **committed** in that repo, then picked up here with `nix flake update local-ci` — editing that repo's working tree alone does nothing for this flake.
 - `claude-code-nix` supplies an overlay (tracks upstream Claude Code releases faster than nixpkgs) applied in the `outputs` block of `flake.nix`.
 
 **Dev shells for other projects** (not this repo): `apps/devshells.nix` implements persistent nix-direnv dev shells with two independent cleanup timers (30-day shell expiry, 60-day `node_modules` expiry) that exist specifically because `nh clean`'s normal 7-day window would otherwise kill dev shells too aggressively. Onboarding a project is `mkflake` (new) or `mkenvrc` (existing `flake.nix`), not manual `.envrc` editing.
