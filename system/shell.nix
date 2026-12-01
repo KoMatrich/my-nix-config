@@ -65,6 +65,7 @@ let
     { name = "iphone-backup"; desc = "Back up the iPhone to ~/Backups/iPhone over USB, or Wi-Fi if not plugged in (apps/iphone.nix)"; }
     { name = "iphone-wifi-sync"; desc = "on/off/status: allow Wi-Fi backups (run once with the phone on USB)"; }
     { name = "iphone-sync"; desc = "Copy new iPhone photos to ~/Pictures/<phone name> + daily backup; runs automatically every 30 min when the phone is reachable"; }
+    { name = "t3-pair"; desc = "QR code to pair the phone with T3 Code over Tailscale; `t3-pair desktop` for the desktop app. A notification warns a week before a pairing expires"; }
     { name = "cheat"; desc = "This help"; }
   ];
 

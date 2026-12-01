@@ -52,6 +52,17 @@ Linux user and password. Waking only works from the home network, with the
 Ethernet cable and charger plugged in. `pc-sleep` suspends even while
 `stay-awake` is blocking, so running jobs pause until you wake the machine.
 
+## T3 Code pairing
+
+Pairings last 60 days. A desktop notification appears a week before one
+expires (and daily after), with a **Pair again** button.
+
+| Command | What it does |
+|---|---|
+| `t3-pair` | QR code for the phone (keep Tailscale on); one use, valid 10 minutes |
+| `t3-pair desktop` | Link for the desktop app on this machine |
+| `t3 auth session list` / `t3 auth session revoke <id>` | See paired devices / cut one off (e.g. a lost phone) |
+
 ## Dev server ports
 
 The firewall no longer opens dev ports on the LAN. 3000 and 5174 are always

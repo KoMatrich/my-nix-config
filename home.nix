@@ -17,6 +17,17 @@ let
     libx11 libxcomposite libxdamage libxext libxfixes libxrandr libxcb
   ];
   t3code = (pkgs.t3code.override t3codeOptions).overrideAttrs (old: {
+    # Pairings last 60 days instead of the hardcoded 30; there is no setting.
+    # The server is a prebuilt binary, so edit its embedded JS in place (same
+    # length). The build fails if a new release no longer matches.
+    postInstall = (old.postInstall or "") + ''
+      server=$out/libexec/t3code/t3
+      if [ "$(grep -ac 'DEFAULT_SESSION_TTL = days(30);' "$server")" != 1 ]; then
+        echo "t3code: the session lifetime patch in home.nix no longer matches" >&2
+        exit 1
+      fi
+      sed -i 's/DEFAULT_SESSION_TTL = days(30);/DEFAULT_SESSION_TTL = days(60);/' "$server"
+    '';
     # --set-default first: setting the variable at all replaces nix-ld's own
     # default directory, so keep that one when nothing else has set it.
     postFixup = (old.postFixup or "") + ''
@@ -25,6 +36,7 @@ let
         --suffix NIX_LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath t3BrowserLibs}
     '';
   });
+  t3Pair = pkgs.callPackage ./pkgs/t3-pair/package.nix { inherit t3code; };
   localOcr = pkgs.callPackage ./pkgs/local-ocr/package.nix { };
 in
 
@@ -59,6 +71,7 @@ in
       # The headless CLI shares the desktop's release and provider tools. The
       # manual-start-only service below uses it without launching Electron.
       t3code
+      t3Pair
       # T3 Code's device hub lazily runs `npm install agent-device@<ver>` into
       # ~/.t3/tools/agent-device; without npm on PATH that spawn fails (NotFound)
       # and the Device panel reports "device hub not installed".
@@ -223,7 +236,10 @@ in
     # user manager running without a login); `serve` never opens a browser or
     # GUI. The desktop app shares ~/.t3 with this server: if its own local
     # server was started first, exit 78 means another server already owns it,
-    # so use the desktop's Local environment off / connect it to this server.
+    # so use the desktop's Local environment off / connect it to this server
+    # (`t3-pair desktop`). If the app only shows "This T3 home is unavailable",
+    # the option got switched back on: set "localEnvironmentEnabled": false in
+    # ~/.t3/userdata/desktop-settings.json.
     systemd.user.services.t3code = {
       Unit.Description = "T3 Code headless server";
       Install.WantedBy = [ "default.target" ];
@@ -238,6 +254,23 @@ in
       };
     };
     
+    # Pairings expire; offer a new one a week ahead (pkgs/t3-pair).
+    systemd.user.services.t3-pair-check = {
+      Unit.Description = "Warn before T3 Code pairings expire";
+      Service.ExecStart = "${pkgs.lib.getExe t3Pair} check";
+    };
+    systemd.user.timers.t3-pair-check = {
+      Unit = {
+        Description = "Daily T3 Code pairing expiry check";
+        PartOf = [ "graphical-session.target" ];
+      };
+      Timer = {
+        OnActiveSec = "2min";
+        OnCalendar = "daily";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+
     programs.firefox.enable = true;
     # Keep the pre-26.05 profile location; the existing profile lives here.
     programs.firefox.configPath = ".mozilla/firefox";
