@@ -34,6 +34,12 @@
     # Deliberately NOT following our nixpkgs: the newer llama.cpp is the point.
     nixpkgs-llama.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
 
+    # Temporary: Zotero from the last rev where it built. Newer nixos-26.05
+    # compiles its Firefox ESR 140 against nss 3.125.1, which fails
+    # (https://github.com/NixOS/nixpkgs/issues/595119). `update` does not move
+    # this pin; once that issue is fixed, delete this input and its overlay.
+    nixpkgs-zotero.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
+
     # Herdr — agent runtime / terminal workspace manager (https://herdr.dev).
     # Builds from source (Rust), so it deliberately does NOT follow our
     # nixpkgs: upstream pins nixos-unstable plus the rust-overlay toolchain it
@@ -53,6 +59,7 @@
   outputs = {
     nixpkgs,
     nixpkgs-llama,
+    nixpkgs-zotero,
     home-manager,
     impermanence,
     disko,
@@ -75,6 +82,8 @@
               claude-code-nix.overlays.default
               herdr.overlays.default
               t3code.overlays.default
+              # Pinned Zotero, see the nixpkgs-zotero input.
+              (_final: _prev: { zotero = nixpkgs-zotero.legacyPackages.${system}.zotero; })
               # Claude Desktop (Anthropic's Linux beta, only shipped as a .deb),
               # repackaged in-repo; update procedure in its package.nix.
               (final: _prev: { claude-desktop = final.callPackage ./pkgs/claude-desktop/package.nix { }; })
