@@ -26,7 +26,7 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 
 **Module graph**: `flake.nix` defines one `nixosConfigurations.BLACK-BOX` output built from `configuration.nix`, which imports every other module by path, grouped by directory:
 - `apps/*.nix` — optional software/features (steam, virtualization, llm, devshells, tailscale, ...)
-- `desktop/*.nix` — desktop environment. Both `gnome.nix` and `hyprland.nix` are always imported (via `desktop/default.nix`) and gated on `desktop.environment`; GNOME is the default system, Hyprland is the `hyprland` specialisation (second boot entry). Add desktop-specific settings inside the right file's `lib.mkIf`, not in `configuration.nix`.
+- `desktop/*.nix` — desktop environment. GNOME is the only desktop (`gnome.nix`, imported via `desktop/default.nix`); Hyprland was removed. Add desktop-specific settings in `gnome.nix`, not in `configuration.nix`.
 - `system/*.nix` — core OS behavior (zfs, firewall, power, sleep, shell, replication, zerotier, notify). `system/notify.nix` provides `notify-failure@%n.service` — add `systemd.services.<name>.onFailure = [ "notify-failure@%n.service" ];` to anything that should alert on failure. The user name is `config.local.user` (`system/user.nix`); use it instead of hardcoding `komatrich`.
 - `home.nix` — home-manager config for user `komatrich`, imported via `home-manager.users.komatrich` in `configuration.nix` (it has no flake inputs in scope itself)
 

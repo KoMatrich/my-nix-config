@@ -205,31 +205,6 @@ phone is visible to avahi but not to `idevice_id -n`, uncomment the
 usbmuxd2 itself misbehaves, set `wifi = false` in `apps/iphone.nix` to go
 back to USB-only stock usbmuxd.
 
-## Hyprland keys
-
-Hyprland is the `hyprland` boot entry (a specialisation; GNOME stays the
-default). Hold Space at power-on for the boot menu, or switch the running
-system with
-`sudo /run/current-system/specialisation/hyprland/bin/switch-to-configuration switch`
-and log out/in (`rebuild` goes back to GNOME).
-
-Defined in `desktop/hyprland.nix`. `Super` = Windows key.
-
-| Keys | Action |
-|---|---|
-| `Super+Return` | Terminal (kitty) |
-| `Super+D` | App launcher (wofi) |
-| `Super+V` | Clipboard history |
-| `Super+Q` | Close window |
-| `Super+F` | Fullscreen |
-| `Super+Shift+Space` | Toggle floating |
-| `Super+1..9` | Switch workspace (`+Shift` = move window there) |
-| `Super+arrows` | Move focus (`+Shift` = move window, `+Ctrl` = resize) |
-| `Super+mouse drag` | Move window (right button = resize) |
-| `Print` | Screenshot region → clipboard (`Shift+Print` = full screen → ~/Pictures) |
-| `Super+L` | Lock screen |
-| `Super+M` | Exit Hyprland session |
-
 ## Steam / games
 
 Library lives at `/games` (512 GB SSD). Add it once via

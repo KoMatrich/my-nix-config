@@ -97,7 +97,7 @@ in
 
   # Closing the lid could switch on airplane mode (Wi-Fi + Bluetooth soft
   # blocked): gsd-rfkill (GNOME) or the kernel's rfkill input handler
-  # (Hyprland) toggles every radio when it sees a radio key. Two sources:
+  # toggles every radio when it sees a radio key. Two sources:
   #
   #   1. The built-in keyboard. HP firmware emits scancodes d7/d8 on lid
   #      events, and systemd's 60-keyboard.hwdb maps d7 to "wlan" on all HP
