@@ -1,8 +1,7 @@
 { config, lib, pkgs, ... }:
 {
   # OBS Studio: screen recording with an explicitly chosen microphone.
-  # Screen capture goes through the PipeWire portal, so the same setup works
-  # in GNOME and in the hyprland specialisation.
+  # Screen capture goes through the PipeWire portal.
   # One-time setup after install: Sources -> + -> "Screen Capture (PipeWire)",
   # and Settings -> Audio -> Mic/Auxiliary Audio -> HyperX QuadCast (the
   # system default input is the built-in audio, so pick the mic by name).

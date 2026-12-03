@@ -1,5 +1,4 @@
 # GNOME desktop environment.
-# Active when desktop.environment = "gnome" (the default; see desktop/default.nix).
 # GDM, autologin, xkb layout and other desktop-agnostic settings stay in
 # configuration.nix; this file carries everything GNOME-specific, including
 # the home-manager parts for komatrich (merged with home.nix).
@@ -64,7 +63,7 @@ let
   };
 in
 {
-  config = lib.mkIf (config.desktop.environment == "gnome") {
+  config = {
     # Enable the GNOME Desktop Environment.
     services.desktopManager.gnome.enable = true;
 

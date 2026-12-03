@@ -38,7 +38,7 @@
       ./apps/llm.nix
       ./apps/obs.nix            # OBS Studio screen + mic recording
 
-      # GNOME by default; Hyprland as a boot-menu specialisation.
+      # Desktop environment (GNOME).
       ./desktop
     ];
 
@@ -50,8 +50,8 @@
   boot.loader.systemd-boot.configurationLimit = 10;
   boot.loader.efi.canTouchEfiVariables = true;
   # Skip the boot menu; hold Space during firmware handoff to get it back
-  # (e.g. to select an older generation, or the hyprland / nvidia-open
-  # specialisations).
+  # (e.g. to select an older generation, or the nvidia-open
+  # specialisation).
   boot.loader.timeout = 0;
 
   services.fwupd.enable = true;
@@ -103,7 +103,7 @@
   # Enable the X11 windowing system.
   services.xserver.enable = true;
 
-  # Display manager, shared by both desktop environments (see desktop/).
+  # Display manager (GNOME lives in desktop/).
   services.displayManager.gdm.enable = true;
 
   # ~/.local/bin on PATH (uv, pipx, ...). sudo below does NOT see it.

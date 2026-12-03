@@ -1,8 +1,8 @@
 # Is the configuration still buildable?
 #
 #   eval  (every push and PR, ~minutes): the flake.lock is consistent, the
-#         whole system -- including the hyprland and nvidia-open
-#         specialisations and home-manager -- evaluates, and every derivation
+#         whole system -- including the nvidia-open specialisation
+#         and home-manager -- evaluates, and every derivation
 #         instantiates. Catches renamed/removed options, typos, bad merges.
 #   build (PRs + manual "Run workflow"): actually builds the full system
 #         closure, which also catches broken hashes, failing builds and

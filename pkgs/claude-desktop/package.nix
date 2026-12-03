@@ -106,7 +106,7 @@ stdenv.mkDerivation rec {
   '';
 
   postFixup = ''
-    # NIXOS_OZONE_WL=1 (set by the Hyprland/GNOME Wayland sessions) switches
+    # NIXOS_OZONE_WL=1 (set by the GNOME Wayland session) switches
     # Electron to native Wayland; otherwise it stays on XWayland/X11.
     makeWrapper $out/lib/claude-desktop/claude-desktop $out/bin/claude-desktop \
       "''${gappsWrapperArgs[@]}" \
