@@ -38,6 +38,8 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 - `nixpkgs-llama` deliberately does **not** follow the main `nixpkgs` — it needs a newer llama.cpp than `nixos-26.05` ships.
 - `claude-code-nix` supplies an overlay (tracks upstream Claude Code releases faster than nixpkgs) applied in the `outputs` block of `flake.nix`.
 
+**Secrets and MCP servers**: secrets live in `secrets/*.yaml`, encrypted with sops/age for the user key and the SSH host key (`.sops.yaml`), and are decrypted by sops-nix into `/run/secrets` at activation; never put a token in a `.nix` file. MCP servers for Claude Code/OpenCode/T3 are declared once in `apps/mcp.nix` (no ToolHive/gateway), see `docs/MCP.md`.
+
 **Dev shells for other projects** (not this repo): `apps/devshells.nix` implements persistent nix-direnv dev shells with two independent cleanup timers (30-day shell expiry, 60-day `node_modules` expiry) that exist specifically because `nh clean`'s normal 7-day window would otherwise kill dev shells too aggressively. Onboarding a project is `mkflake` (new) or `mkenvrc` (existing `flake.nix`), not manual `.envrc` editing.
 
 ## Known gotchas

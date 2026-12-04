@@ -1,0 +1,13 @@
+# Who can decrypt secrets/*.yaml (sops-nix, see apps/mcp.nix):
+# - user: ~/.config/sops/age/keys.txt, so `sops secrets/mcp.yaml` edits without root
+# - host: the persisted SSH host key, which sops-nix decrypts with at activation
+# After changing this list, run `sops updatekeys secrets/<file>.yaml`.
+keys:
+  - &user age1mwmafn7l75dfs9q7ca6tysqf90uqs8uugyyuvz4yfw6w8jgtecus4adjmw
+  - &host age1p66ur8fvv77jlddqr8c9lgs38hqcg80xrhlkwe3twpf55efhquaqgqfs28
+creation_rules:
+  - path_regex: secrets/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - *user
+          - *host

@@ -21,13 +21,6 @@
     setSocketVariable = true; # DOCKER_HOST=unix://$XDG_RUNTIME_DIR/docker.sock
   };
 
-  # ToolHive (`thv`, pkgs.toolhive in home.nix) ignores DOCKER_HOST and only
-  # auto-detects rootful sockets ("no container runtime available"); point it at
-  # the rootless one. The Studio wrapper sets the same default for GUI launches.
-  environment.extraInit = ''
-    export TOOLHIVE_DOCKER_SOCKET="''${TOOLHIVE_DOCKER_SOCKET:-$XDG_RUNTIME_DIR/docker.sock}"
-  '';
-
   # Run aarch64 containers (qemu-user), e.g. to build the arm64 half of
   # multi-arch images. preferStaticEmulators makes the
   # kernel preload the emulator (binfmt "F" flag): without it the interpreter path

@@ -76,13 +76,6 @@ in
       # ~/.t3/tools/agent-device; without npm on PATH that spawn fails (NotFound)
       # and the Device panel reports "device hub not installed".
       pkgs.nodejs
-      # ToolHive (stacklok): MCP servers run in (rootless) Docker containers and
-      # are managed from one place. `toolhive` launches the Studio UI
-      # (pkgs/toolhive-studio, see flake.nix); `thv` is the nixpkgs CLI. The UI
-      # drives its own bundled, newer thv, exposed as `toolhive-thv` - use that
-      # one when scripting against the UI's state. See docs/TOOLHIVE.md.
-      pkgs.toolhive-studio
-      pkgs.toolhive
       # Herdr (herdr.dev) agent runtime; provided by the herdr flake's overlay
       # (see flake.nix) and built from source there.
       pkgs.herdr
@@ -172,13 +165,16 @@ in
       # at runtime, which isn't on the default search path under Nix (no FHS).
       # Wrap just this binary with LD_LIBRARY_PATH rather than setting it
       # system-wide, to avoid shadowing other packages' own libstdc++.
+      # OPENCODE_CONFIG adds the MCP servers from apps/mcp.nix on top of the
+      # hand-kept ~/.config/opencode/opencode.json (opencode merges the two).
       (pkgs.symlinkJoin {
         name = "opencode";
         paths = [ pkgs.opencode ];
         buildInputs = [ pkgs.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/opencode \
-            --suffix LD_LIBRARY_PATH : ${pkgs.stdenv.cc.cc.lib}/lib
+            --suffix LD_LIBRARY_PATH : ${pkgs.stdenv.cc.cc.lib}/lib \
+            --set-default OPENCODE_CONFIG ${config.xdg.configHome}/opencode/mcp.json
         '';
       })
     ];

@@ -54,6 +54,11 @@
     # Pick up a new T3 Code release with `nix flake update t3code`.
     t3code.url = "github:KoMatrich/t3code-flake";
     t3code.inputs.nixpkgs.follows = "nixpkgs";
+
+    # sops-nix: decrypts secrets/*.yaml (age, see .sops.yaml) into /run/secrets
+    # at activation. Used for MCP server tokens, see apps/mcp.nix.
+    sops-nix.url = "github:Mic92/sops-nix";
+    sops-nix.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = {
@@ -66,6 +71,7 @@
     claude-code-nix,
     herdr,
     t3code,
+    sops-nix,
     ...
     }:
     let
@@ -87,14 +93,12 @@
               # Claude Desktop (Anthropic's Linux beta, only shipped as a .deb),
               # repackaged in-repo; update procedure in its package.nix.
               (final: _prev: { claude-desktop = final.callPackage ./pkgs/claude-desktop/package.nix { }; })
-              # ToolHive Studio (stacklok) MCP-server manager UI, repackaged
-              # in-repo from its .deb; nixpkgs only has the CLI (pkgs.toolhive).
-              (final: _prev: { toolhive-studio = final.callPackage ./pkgs/toolhive-studio/package.nix { }; })
             ];
           }
           disko.nixosModules.disko
           home-manager.nixosModules.home-manager
           impermanence.nixosModules.impermanence
+          sops-nix.nixosModules.sops
           ./configuration.nix
         ];
       };
