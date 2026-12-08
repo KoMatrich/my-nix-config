@@ -1,0 +1,15 @@
+{
+  "name": "black-box",
+  "owner": {
+    "name": "BLACK-BOX /etc/nixos"
+  },
+  "plugins": [
+    {
+      "name": "nil-lsp",
+      "description": "Nix language server (nil) for diagnostics and go-to-definition in .nix files",
+      "version": "1.0.0",
+      "source": "./plugins/nil-lsp",
+      "category": "development"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "nil-lsp",
+  "description": "Nix language server (nil) for diagnostics and go-to-definition in .nix files",
+  "version": "1.0.0",
+  "lspServers": {
+    "nil": {
+      "command": "nil",
+      "extensionToLanguage": {
+        ".nix": "nix"
+      }
+    }
+  }
+}

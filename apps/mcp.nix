@@ -31,6 +31,12 @@ let
 
   # Local (stdio) servers: a launcher that loads its token from /run/secrets.
   local = {
+    # NixOS/Home Manager/nix-darwin option and package search plus version
+    # history (mcp-nixos). Needs no token. It queries the public search index,
+    # not this flake: confirm names against the pinned nixpkgs with
+    # `nix eval .#nixosConfigurations.BLACK-BOX.options.<path>`.
+    nixos = lib.getExe pkgs.mcp-nixos;
+
     grafana = pkgs.writeShellScript "mcp-grafana" ''
       export GRAFANA_URL=https://ctf-logs.crested-porgy.ts.net
       GRAFANA_SERVICE_ACCOUNT_TOKEN=$(< ${secret "grafana_api_key"})

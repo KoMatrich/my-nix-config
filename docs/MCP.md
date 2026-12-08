@@ -12,6 +12,9 @@ Declared once in `apps/mcp.nix` and handed to each client directly, with no prox
 
 Check with `claude mcp list` and `opencode mcp list`.
 
+Declared servers: `coldmailer`, `coolify-rw` (remote), `grafana` and `nixos` (local). `nixos` is
+mcp-nixos (NixOS/Home Manager option and package search, version history) and needs no token.
+
 ## Adding a server
 
 - Remote (HTTP): add it to `remote` in `apps/mcp.nix` with its URL and the sops key that holds

@@ -113,9 +113,13 @@ in
       # what, lint shell, format and language-serve .nix files.
       pkgs.nvd
       pkgs.nix-tree
+      pkgs.nix-diff # why two derivations differ (nvd only shows versions)
       pkgs.shellcheck
       pkgs.nixfmt
-      pkgs.nil
+      pkgs.statix # lints Nix anti-patterns
+      pkgs.deadnix # finds unused bindings/arguments
+      pkgs.nil # LSP; Claude Code uses it via claude-plugins/ (nil-lsp)
+      pkgs.nixd # evaluating LSP (option completion) for editors
 
       # gh copies one-time login codes with the first of these it finds.
       pkgs.wl-clipboard # Wayland: wl-copy / wl-paste
