@@ -11,6 +11,7 @@
       ./disko-config.nix
       ./nvidia.nix
       ./apps/nvidia-open-test.nix # "nvidia-open" boot entry + gpu-driver-test
+      ./apps/battery-test.nix     # "no-dgpu" / "aspm" boot entries + battery-test
       ./system/user.nix
       ./system/notify.nix       # desktop alerts: failed backups, ZFS/SMART faults
       ./system/zfs.nix

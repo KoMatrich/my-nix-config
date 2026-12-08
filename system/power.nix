@@ -26,6 +26,17 @@ in
   # shell aliases in system/shell.nix depend on it being present.
   services.power-profiles-daemon.enable = true;
 
+  # PCI runtime power management. The kernel leaves `power/control` at "on"
+  # (never suspend) for most drivers here: USB xHCI, SATA, NVMe, the r8169
+  # Ethernet (idle while the cable is out), the Alcor card reader, Wi-Fi.
+  # "auto" lets each one drop to D3 while idle and wake on demand, which
+  # also lets the CPU package reach deeper C-states. Applied on AC as well:
+  # the wake-up latency is not noticeable, and a device that is in use simply
+  # stays awake. Measure with `battery-test` (apps/battery-test.nix).
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{power/control}="auto"
+  '';
+
   systemd.services.cpu-profile-clamp = {
     description = "Clamp intel_pstate to match the active power profile";
     # graphical.target, not multi-user.target: upstream PPD is ordered

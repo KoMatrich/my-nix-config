@@ -76,6 +76,13 @@
       alert = { onFailure = [ "notify-failure@%n.service" ]; };
     in
     { sanoid = alert; zfs-scrub = alert; }
-    // lib.mapAttrs' (name: _: lib.nameValuePair "syncoid-${escapeUnitName name}" alert)
+    // lib.mapAttrs' (name: _: lib.nameValuePair "syncoid-${escapeUnitName name}" (alert // {
+      # Skip replication on battery: each run wakes the zstorage SATA SSD
+      # and does ZFS send/receive work every 15 minutes. sanoid keeps taking
+      # snapshots on zroot, and the first run back on AC sends everything
+      # that piled up, so nothing is lost; the replica is just stale while
+      # unplugged. A skipped run is not a failure, so no alert fires.
+      unitConfig.ConditionACPower = true;
+    }))
       config.services.syncoid.commands;
 }
