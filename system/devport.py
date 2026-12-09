@@ -2,6 +2,8 @@
 
   check [--all] [--json]   (root) every non-loopback listening socket and
                            whether the firewall lets the LAN reach it.
+  match <text> [tcp|udp]   (root) "proto port procs" for each non-loopback
+                           listener whose process name contains <text>.
   watch                    (user) desktop notification, with an "Open" button,
                            when a program starts listening on a blocked port.
 
@@ -144,6 +146,23 @@ def check(argv):
         print("(nothing is listening on a non-loopback address)")
 
 
+def match(argv):
+    if os.geteuid() != 0:
+        sys.exit("devport match: must run as root (use `devport open <name>`)")
+    if not argv:
+        sys.exit("usage: devport.py match <text> [tcp|udp]")
+    text = argv[0].lower()
+    only = argv[1] if len(argv) > 1 else None
+    for (proto, port), e in sorted(listeners(True).items()):
+        if only and proto != only:
+            continue
+        if proto == "udp" and port >= EPHEMERAL:
+            continue  # client sockets, not services
+        hit = sorted(n for n in e["procs"] if text in n.lower())
+        if hit:
+            print(proto, port, ",".join(hit))
+
+
 # ---- watch -----------------------------------------------------------------
 
 DEVPORT = os.environ.get("DEVPORT_BIN", "/run/current-system/sw/bin/devport")
@@ -239,7 +258,9 @@ if __name__ == "__main__":
     cmd = sys.argv[1:2]
     if cmd == ["check"]:
         check(sys.argv[2:])
+    elif cmd == ["match"]:
+        match(sys.argv[2:])
     elif cmd == ["watch"]:
         watch()
     else:
-        sys.exit("usage: devport.py check [--all] [--json] | watch")
+        sys.exit("usage: devport.py check [--all] [--json] | match <text> [tcp|udp] | watch")

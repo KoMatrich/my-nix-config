@@ -6,6 +6,8 @@
 #   - From your own devices over Tailscale/ZeroTier: always open (devPorts).
 #   - From the LAN, temporarily: `devport open 3000` (sudo; until the next
 #     reboot, rebuild or `devport close 3000`). `devport list` shows them.
+#     A service name from /etc/services (`devport open http`) or part of the
+#     name of a listening process (`devport open .gnome-`) works too.
 #   - `devport check` lists everything that is listening and whether the LAN
 #     can reach it. The devport-watch user service does the asking for you:
 #     when a program starts listening on a TCP port that is not open to the LAN,
@@ -28,10 +30,10 @@ let
   # which is why these are temporary.
   devport = pkgs.writeShellApplication {
     name = "devport";
-    runtimeInputs = [ config.networking.firewall.package pkgs.iproute2 pkgs.gnugrep pkgs.coreutils ];
+    runtimeInputs = [ config.networking.firewall.package pkgs.iproute2 pkgs.gnugrep pkgs.coreutils pkgs.getent pkgs.gawk ];
     text = ''
       usage() {
-        echo "usage: devport open|close <port> [tcp|udp]   |   devport list   |   devport check [--all]" >&2
+        echo "usage: devport open|close <port|service|process> [tcp|udp]   |   devport list   |   devport check [--all]" >&2
         exit 2
       }
       # Store path, not the /run/current-system symlink: the NOPASSWD sudo
@@ -53,33 +55,68 @@ let
         *) usage ;;
       esac
 
-      port=''${2:-}
-      proto=''${3:-tcp}
-      [[ "$port" =~ ^[0-9]+$ ]] && [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || usage
-      [[ "$proto" = tcp || "$proto" = udp ]] || usage
+      arg=''${2:-}
+      protoArg=''${3:-}
+      [ -n "$arg" ] || usage
+      [ -z "$protoArg" ] || [ "$protoArg" = tcp ] || [ "$protoArg" = udp ] || usage
 
-      if [ "$cmd" = open ] && [ "$proto" = tcp ]; then
-        for protectedPort in ${lib.concatMapStringsSep " " toString tailnetOnlyTCPPorts}; do
-          if [ "$port" -eq "$protectedPort" ]; then
-            echo "devport: $proto/$port is restricted to tailscale0; refusing to open it on the LAN" >&2
+      # What to act on, as "proto port" lines. The argument is a port number,
+      # else a service name from /etc/services (http, postgresql, ...), else
+      # part of the name of a process that is listening (".gnome-", "node"),
+      # in which case every port it listens on is used (all of one protocol
+      # if you give tcp/udp). The port checks below apply to each result, so
+      # `devport open ssh` is still refused.
+      targets=()
+      if [[ "$arg" =~ ^[0-9]+$ ]]; then
+        targets=("''${protoArg:-tcp} $arg")
+      else
+        svcProto=''${protoArg:-tcp}
+        svcPort=$(getent services "$arg/$svcProto" | awk '{ split($2, a, "/"); print a[1] }' || true)
+        if [ -n "$svcPort" ]; then
+          echo "devport: $arg = $svcProto/$svcPort"
+          targets=("$svcProto $svcPort")
+        else
+          while read -r mProto mPort mProcs; do
+            echo "devport: '$arg' matches $mProcs on $mProto/$mPort"
+            targets+=("$mProto $mPort")
+          done < <(${devportHelper}/bin/devport-helper match "$arg" "$protoArg")
+          if [ ''${#targets[@]} -eq 0 ]; then
+            echo "devport: '$arg' is not a port, a service in /etc/services, or a listening process (see: devport check)" >&2
             exit 2
           fi
-        done
+        fi
       fi
 
-      rule=(nixos-fw -p "$proto" --dport "$port" -m comment --comment devport -j nixos-fw-accept)
-      for ipt in iptables ip6tables; do
+      status=0
+      for target in "''${targets[@]}"; do
+        read -r proto port <<<"$target"
+        [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || usage
+
+        if [ "$cmd" = open ] && [ "$proto" = tcp ]; then
+          for protectedPort in ${lib.concatMapStringsSep " " toString tailnetOnlyTCPPorts}; do
+            if [ "$port" -eq "$protectedPort" ]; then
+              echo "devport: $proto/$port is restricted to tailscale0; refusing to open it on the LAN" >&2
+              status=2
+              continue 2
+            fi
+          done
+        fi
+
+        rule=(nixos-fw -p "$proto" --dport "$port" -m comment --comment devport -j nixos-fw-accept)
+        for ipt in iptables ip6tables; do
+          if [ "$cmd" = open ]; then
+            "$ipt" -C "''${rule[@]}" 2>/dev/null || "$ipt" -I "''${rule[@]}"
+          else
+            while "$ipt" -C "''${rule[@]}" 2>/dev/null; do "$ipt" -D "''${rule[@]}"; done
+          fi
+        done
         if [ "$cmd" = open ]; then
-          "$ipt" -C "''${rule[@]}" 2>/dev/null || "$ipt" -I "''${rule[@]}"
+          echo "devport: $proto/$port open to the LAN until reboot/rebuild (devport close $port $proto)"
         else
-          while "$ipt" -C "''${rule[@]}" 2>/dev/null; do "$ipt" -D "''${rule[@]}"; done
+          echo "devport: $proto/$port closed"
         fi
       done
-      if [ "$cmd" = open ]; then
-        echo "devport: $proto/$port open to the LAN until reboot/rebuild (devport close $port $proto)"
-      else
-        echo "devport: $proto/$port closed"
-      fi
+      exit "$status"
     '';
   };
 in

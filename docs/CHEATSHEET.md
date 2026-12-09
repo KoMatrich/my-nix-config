@@ -71,6 +71,8 @@ reachable over Tailscale / ZeroTier (your own devices). For the LAN:
 | Command | What it does |
 |---|---|
 | `devport open 3000` | Open TCP 3000 to everyone on the network (add `udp` for UDP) |
+| `devport open http` | Same, by service name from `/etc/services` (`devport open postgresql`, `devport close http`); unknown names are refused |
+| `devport open .gnome-` | Same, by part of a *listening process's* name (as shown by `devport check`): opens every port it listens on (add `tcp`/`udp` to pick one) |
 | `devport close 3000` | Close it again |
 | `devport list` | Show ports opened this way |
 | `devport check` | Everything listening on a non-loopback address and whether the LAN can reach it (`--all` adds ephemeral UDP) |
