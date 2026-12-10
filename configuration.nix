@@ -39,6 +39,7 @@
       ./apps/llm.nix
       ./apps/mcp.nix            # MCP servers for Claude Code/OpenCode, tokens via sops-nix
       ./apps/obs.nix            # OBS Studio screen + mic recording
+      ./apps/electronics.nix    # KiCad, SDCC + stm8flash, ST-Link udev rules
 
       # Desktop environment (GNOME).
       ./desktop
