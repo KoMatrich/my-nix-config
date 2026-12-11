@@ -62,6 +62,28 @@ Behaviour is the Node gate's, ported and covered by the same scenarios (`crates/
 - TLS uses Mozilla's bundled roots (no dependence on a CA path), so it behaves the same in a shell and
   in the systemd unit.
 
+### Is the model doing real work? (token statistics)
+
+The Proxy tab (`llm tui`, `llm status`) answers this at the top, under the slots:
+
+- **`output ~31 tok/s last 10 s`**: how fast output is streaming through right now (and over the last
+  minute). `0 tok/s` while calls are open means nothing is being generated.
+- **One line per call in progress**: model, `queued` (waiting for a local slot) / `waiting` (sent,
+  nothing back yet: the model is thinking or stuck) / `streaming`, how long it has been open, tokens so
+  far, and how long since its last output. Over a minute of silence turns yellow; a call that is
+  silent for 5 min is cut by the idle timeout.
+- **Table rows**: `output tokens`, `speed while generating` (the model's own speed, first to last
+  chunk, without queueing or thinking time), `average over window`, `wait for first output`, `prompt
+  tokens sent`; a `tokens` sparkline per minute.
+
+Tokens come from the upstream's `usage` when it sends one (always for non-streaming calls, for
+streaming ones only if the client asks with `stream_options.include_usage`). Otherwise they are
+counted from streamed chunks that carry text, reasoning or tool calls, about one token each, and the
+numbers are marked `~`. e-INFRA's `kimi` sends no usage in streams unless asked, so expect `~`.
+The `done` log lines carry `outTokens` / `inTokens` / `estimated`; the JSON adds `active` and `rate`
+to `/_gate/stats`. No prompt, reply or key is ever stored: only counts and timestamps. Like the other
+counters, they reset when the daemon restarts.
+
 `~/.config/opencode/opencode.json` (hand-kept, not in Nix) is unchanged from the gate days:
 `provider.llm.options.baseURL = "http://127.0.0.1:4141/v1"`, with `headerTimeout` and `timeout` off
 (the proxy sends nothing while a request is queued, and opencode would otherwise abort after 5 min).

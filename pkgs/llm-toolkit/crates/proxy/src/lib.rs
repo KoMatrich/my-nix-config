@@ -7,6 +7,8 @@
 
 mod call;
 mod handler;
+mod live;
+mod meter;
 pub mod model;
 pub mod panel;
 mod slots;
@@ -25,6 +27,7 @@ use llm_core::{BoxFuture, Module, Shutdown};
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
+use crate::live::Live;
 use crate::model::{Peak, Snapshot};
 use crate::slots::KeySlots;
 use crate::stats::Stats;
@@ -108,6 +111,8 @@ pub(crate) struct Shared {
     pub authority: Authority,
     pub keys: Mutex<HashMap<String, Arc<KeySlots>>>,
     pub stats: Stats,
+    /// Gated calls in progress.
+    pub live: Mutex<Vec<Arc<Live>>>,
     listen: Mutex<String>,
 }
 
@@ -127,6 +132,9 @@ impl Shared {
             status.insert(id.clone(), s.status());
         }
         let (total, minutes) = self.stats.snapshot();
+        let now = std::time::Instant::now();
+        let mut active: Vec<_> = self.live.lock().unwrap().iter().map(|l| l.view(now)).collect();
+        active.sort_by_key(|a| std::cmp::Reverse(a.age_ms));
         Snapshot {
             started_at: self.stats.started_at,
             uptime_s: self.stats.uptime_s(),
@@ -135,6 +143,8 @@ impl Shared {
             peak,
             total,
             minutes,
+            active,
+            rate: self.stats.rate(),
             upstream: self.cfg.upstream.clone(),
             listen: self.listen.lock().unwrap().clone(),
         }
@@ -164,6 +174,7 @@ impl Proxy {
                 authority,
                 keys: Mutex::new(HashMap::new()),
                 stats: Stats::new(),
+                live: Mutex::new(Vec::new()),
             }),
         }))
     }

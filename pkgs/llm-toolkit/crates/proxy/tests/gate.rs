@@ -49,11 +49,16 @@ struct MockCfg {
     /// Answer with one JSON body that has a Content-Length (a non-streaming completion).
     json_reply: bool,
     reject: Reject,
+    /// Non-zero: stream like a real chat endpoint (role chunk, this many deltas, finish chunk)
+    /// instead of the bare `{"chunk":i}` events.
+    deltas: usize,
+    /// Report `usage` (prompt 321, completion 77) in the stream / JSON body.
+    usage: bool,
 }
 
 impl Default for MockCfg {
     fn default() -> Self {
-        MockCfg { limit: 4, stream_ms: 200, chunks: 4, stall: false, json_reply: false, reject: Reject::Parallel429 }
+        MockCfg { limit: 4, stream_ms: 200, chunks: 4, stall: false, json_reply: false, reject: Reject::Parallel429, deltas: 0, usage: false }
     }
 }
 
@@ -125,7 +130,12 @@ async fn mock_handle(
 
     if cfg.json_reply {
         st.started.lock().unwrap().push(id);
-        let mut r = Response::new(full(r#"{"choices":[{"message":{"content":"hi"}}]}"#));
+        let body = if cfg.usage {
+            r#"{"choices":[{"message":{"content":"hi"}}],"usage":{"prompt_tokens":10,"completion_tokens":4}}"#
+        } else {
+            r#"{"choices":[{"message":{"content":"hi"}}]}"#
+        };
+        let mut r = Response::new(full(body));
         r.headers_mut().insert("content-type", "application/json".parse().unwrap());
         return Ok(r);
     }
@@ -141,10 +151,33 @@ async fn mock_handle(
             st.inflight.fetch_sub(1, Relaxed);
             return;
         }
-        for i in 0..cfg.chunks {
-            sleep(Duration::from_millis(cfg.stream_ms / cfg.chunks as u64)).await;
-            let chunk = format!("data: {{\"id\":\"{id}\",\"chunk\":{i}}}\n\n");
-            if tx.send_data(Bytes::from(chunk)).await.is_err() {
+        let openai = cfg.deltas > 0;
+        let n = if openai { cfg.deltas } else { cfg.chunks as usize };
+        let mut frames = Vec::new();
+        if openai {
+            frames.push(sse(json!({"choices":[{"delta":{"role":"assistant","content":""}}]})));
+        }
+        for i in 0..n {
+            frames.push(if openai {
+                let delta = if i < 2 { json!({"reasoning_content":"th"}) } else { json!({"content":"é字"}) };
+                sse(json!({"choices":[{"delta":delta}]}))
+            } else {
+                format!("data: {{\"id\":\"{id}\",\"chunk\":{i}}}\n\n")
+            });
+        }
+        if openai {
+            frames.push(sse(json!({"choices":[{"delta":{},"finish_reason":"stop"}]})));
+            if cfg.usage {
+                frames.push(sse(json!({"choices":[],"usage":{"prompt_tokens":321,"completion_tokens":77}})));
+            }
+        }
+        // one frame per sleep, except the bookkeeping frames around the deltas
+        let delta_from = usize::from(openai);
+        for (i, frame) in frames.into_iter().enumerate() {
+            if i >= delta_from && i < delta_from + n {
+                sleep(Duration::from_millis(cfg.stream_ms / n as u64)).await;
+            }
+            if tx.send_data(Bytes::from(frame)).await.is_err() {
                 st.aborted.fetch_add(1, Relaxed);
                 st.inflight.fetch_sub(1, Relaxed);
                 return;
@@ -156,6 +189,10 @@ async fn mock_handle(
     let mut r = Response::new(chan.boxed_unsync());
     r.headers_mut().insert("content-type", "text/event-stream".parse().unwrap());
     Ok(r)
+}
+
+fn sse(ev: Value) -> String {
+    format!("data: {ev}\n\n")
 }
 
 async fn start_mock(cfg: MockCfg) -> Mock {
@@ -652,4 +689,86 @@ async fn an_ungated_reply_is_logged_as_ok_too() {
     sleep(Duration::from_millis(100)).await;
     let new: Vec<_> = llm_core::log::captured().into_iter().skip(before).filter(|e| e["event"] == "done" && e["key"] != "anon").collect();
     assert!(new.iter().any(|e| e["outcome"] == "ok" && e["status"] == 200), "{new:?}");
+}
+
+// ---- token metering -----------------------------------------------------------------
+
+#[tokio::test]
+async fn tokens_are_estimated_from_streamed_chunks_when_no_usage_is_sent() {
+    let m = start_mock(MockCfg { deltas: 12, stream_ms: 240, ..Default::default() }).await;
+    let g = start_gate(&m.url, |_| {}).await;
+    post(g.addr, 0, "t-tok-est", AUTH).await.text().await;
+    sleep(Duration::from_millis(50)).await;
+    let st = g.stats_http().await;
+    let t = &st["total"];
+    assert_eq!(t["outTokens"], 12, "role and finish chunks carry no output: {t}");
+    assert_eq!(t["estReqs"], 1);
+    assert_eq!(t["inTokens"], 0);
+    assert_eq!(t["ttftN"], 1);
+    let speed = 1000.0 * t["genTokens"].as_f64().unwrap() / t["genMs"].as_f64().unwrap();
+    assert!((20.0..120.0).contains(&speed), "mock streams 50 tok/s, saw {speed}");
+    let per_minute: u64 = st["minutes"].as_array().unwrap().iter().map(|m| m["outTokens"].as_u64().unwrap()).sum();
+    assert_eq!(per_minute, 12);
+    let done = logs_for("t-tok-est").into_iter().find(|e| e["event"] == "done").unwrap();
+    assert_eq!((&done["outTokens"], &done["estimated"]), (&json!(12), &json!(true)));
+}
+
+#[tokio::test]
+async fn usage_from_the_upstream_replaces_the_estimate() {
+    let m = start_mock(MockCfg { deltas: 5, usage: true, stream_ms: 50, ..Default::default() }).await;
+    let g = start_gate(&m.url, |_| {}).await;
+    post(g.addr, 0, "t-tok-usage", AUTH).await.text().await;
+    sleep(Duration::from_millis(50)).await;
+    let t = g.stats_http().await["total"].clone();
+    assert_eq!((&t["outTokens"], &t["inTokens"], &t["estReqs"]), (&json!(77), &json!(321), &json!(0)));
+}
+
+#[tokio::test]
+async fn a_non_streaming_reply_is_metered_from_its_usage() {
+    // The body has a Content-Length: the call ends on the last frame, which must still be metered.
+    let m = start_mock(MockCfg { json_reply: true, usage: true, ..Default::default() }).await;
+    let g = start_gate(&m.url, |_| {}).await;
+    post(g.addr, 0, "t-tok-json", AUTH).await.text().await;
+    sleep(Duration::from_millis(50)).await;
+    let t = g.stats_http().await["total"].clone();
+    assert_eq!((&t["outTokens"], &t["inTokens"], &t["genMs"]), (&json!(4), &json!(10), &json!(0)));
+}
+
+#[tokio::test]
+async fn calls_in_progress_are_listed_until_they_end_and_never_show_prompts() {
+    let m = start_mock(MockCfg { stall: true, ..Default::default() }).await;
+    let g = start_gate(&m.url, |c| c.slots = 1).await;
+    let first = post(g.addr, "a", "t-live", AUTH).await; // holds the only slot, never answers
+    let addr = g.addr;
+    let queued = tokio::spawn(async move { post(addr, "b", "t-live", AUTH).await });
+    sleep(Duration::from_millis(300)).await;
+
+    let st = g.stats_http().await;
+    let active = st["active"].as_array().unwrap();
+    let states: Vec<_> = active.iter().map(|a| a["state"].as_str().unwrap()).collect();
+    assert_eq!(states, ["waiting", "queued"], "oldest first: {active:?}");
+    assert_eq!(active[0]["model"], "t-live");
+    assert!(active[0]["silentMs"].as_u64().unwrap() >= 250, "silent since it was sent: {active:?}");
+    assert_eq!(active[0]["tokens"], 0);
+    let text = st.to_string();
+    assert!(!text.contains("SECRET PROMPT") && !text.contains("secret-token"));
+
+    drop(first);
+    queued.abort();
+    sleep(Duration::from_millis(300)).await;
+    assert!(g.stats_http().await["active"].as_array().unwrap().is_empty(), "finished calls leave the list");
+}
+
+#[tokio::test]
+async fn the_live_rate_follows_streamed_output() {
+    let m = start_mock(MockCfg { deltas: 400, stream_ms: 4000, ..Default::default() }).await;
+    let g = start_gate(&m.url, |_| {}).await;
+    let mut r = post(g.addr, 0, "t-rate", AUTH).await;
+    sleep(Duration::from_millis(2500)).await;
+    let st = g.stats_http().await;
+    let rate = st["rate"]["now"].as_f64().unwrap();
+    assert!(rate > 30.0, "100 chunks/s are streaming, saw {rate}/s");
+    assert_eq!(st["active"][0]["state"], "streaming");
+    assert!(st["active"][0]["tokens"].as_u64().unwrap() > 100);
+    r.text().await;
 }

@@ -12,6 +12,8 @@ use hyper::body::{Body, Frame, Incoming, SizeHint};
 use serde_json::json;
 use tokio::time::Sleep;
 
+use crate::live::Live;
+use crate::meter::Meter;
 use crate::slots::Permit;
 use crate::stats::Outcome;
 use crate::Shared;
@@ -34,23 +36,46 @@ pub struct Call {
     pub status: Option<u16>,
     /// Still waiting for a slot. Dropped in this state = the client left the queue.
     pub waiting: bool,
+    /// Gated calls are listed in the live view while they run.
+    pub live: Option<Arc<Live>>,
+    /// Watches the response for output tokens; set once the upstream answers.
+    pub meter: Option<Meter>,
     outcome: Option<Outcome>,
 }
 
 impl Call {
     pub fn new(sh: Arc<Shared>, key: String, model: Option<String>, gated: bool) -> Self {
+        let t0 = Instant::now();
+        let live = gated.then(|| Live::new(&key, model.clone(), t0));
+        if let Some(l) = &live {
+            sh.live.lock().unwrap().push(l.clone());
+        }
         Call {
             sh,
             key,
             model,
             gated,
-            t0: Instant::now(),
+            t0,
             t1: None,
             queue_ms: 0,
             retries: 0,
             status: None,
             waiting: false,
+            live,
+            meter: None,
             outcome: None,
+        }
+    }
+
+    /// A piece of the upstream's answer is on its way to the client.
+    pub fn on_data(&mut self, data: &[u8]) {
+        let Some(m) = self.meter.as_mut() else { return };
+        let n = m.feed(data);
+        if n > 0 {
+            self.sh.stats.chunks(n);
+        }
+        if let Some(l) = &self.live {
+            l.data(m.bytes, m.tokens(), if n > 0 { m.last_output() } else { None });
         }
     }
 
@@ -66,8 +91,16 @@ impl Drop for Call {
             .unwrap_or(if self.waiting { Outcome::LeftQueue } else { Outcome::ClientAbort });
         let queue_ms =
             if self.waiting { self.t0.elapsed().as_millis() as u64 } else { self.queue_ms };
+        if let Some(l) = self.live.take() {
+            self.sh.live.lock().unwrap().retain(|x| !Arc::ptr_eq(x, &l));
+        }
+        // Whichever way the call ended, a non-streaming body is read for its usage here.
+        let tokens = self.meter.as_mut().map(|m| {
+            m.finish();
+            m.summary()
+        });
         if self.gated {
-            self.sh.stats.done(outcome, self.status, queue_ms, self.retries);
+            self.sh.stats.done(outcome, self.status, queue_ms, self.retries, tokens.as_ref());
         }
         let mut fields = json!({
             "key": self.key,
@@ -81,6 +114,11 @@ impl Drop for Call {
         }
         if let Some(t1) = self.t1 {
             fields["upstreamMs"] = json!(t1.elapsed().as_millis() as u64);
+        }
+        if let Some(t) = &tokens {
+            fields["outTokens"] = json!(t.out_tokens);
+            fields["inTokens"] = json!(t.in_tokens);
+            fields["estimated"] = json!(t.estimated);
         }
         llm_core::log::event("done", fields);
     }
@@ -151,6 +189,10 @@ impl Body for GuardedBody {
         }
         match Pin::new(&mut this.inner).poll_frame(cx) {
             Poll::Ready(Some(Ok(frame))) => {
+                // Metered before the end check below: that may finish (and drop) the call.
+                if let (Some(data), Some(call)) = (frame.data_ref(), this.call.as_mut()) {
+                    call.on_data(data);
+                }
                 let next = tokio::time::Instant::now() + this.idle_for;
                 this.idle.as_mut().reset(next);
                 // With a Content-Length, hyper stops after the last byte and never

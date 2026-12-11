@@ -15,6 +15,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::call::{BoxError, Call, GuardedBody};
+use crate::meter::Meter;
 use crate::stats::Outcome;
 use crate::Shared;
 
@@ -160,6 +161,10 @@ async fn handle_inner(sh: Arc<Shared>, req: Request<Incoming>) -> Response<Body>
 
     let mut retries = 0u32;
     loop {
+        let sent = Instant::now();
+        if let Some(l) = &call.live {
+            l.sent(sent, retries);
+        }
         let up = match sh.send(&parts, &body).await {
             Ok(r) => r,
             Err(e) => {
@@ -208,6 +213,10 @@ async fn handle_inner(sh: Arc<Shared>, req: Request<Incoming>) -> Response<Body>
             };
         }
 
+        if gated {
+            let ct = uparts.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok());
+            call.meter = Some(Meter::new(ct, sent));
+        }
         let guarded = GuardedBody::new(ubody, call, permit, sh.cfg.idle, sh.cfg.max_duration);
         let mut r = Response::new(guarded.boxed_unsync());
         *r.status_mut() = status;

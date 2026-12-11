@@ -6,11 +6,14 @@ use std::time::Instant;
 
 use llm_core::fmt::now_ms;
 
-use crate::model::{Counts, Minute};
+use crate::meter::Tokens;
+use crate::model::{Counts, Minute, Rate};
 
 const QUEUED_MS: u64 = 100;
 const BUCKET_MS: u64 = 60_000;
 pub const BUCKETS: usize = 60;
+/// Seconds of output history kept for the live tokens/s figure.
+const RATE_SECS: usize = 128;
 
 /// How a gated call ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +53,8 @@ pub struct Stats {
     pub started_at: u64,
     started: Instant,
     inner: Mutex<Inner>,
+    /// Ring of (second, output chunks) for the live rate.
+    ring: Mutex<[(u64, u64); RATE_SECS]>,
 }
 
 impl Default for Stats {
@@ -67,6 +72,7 @@ impl Stats {
                 total: Counts::default(),
                 ring: std::array::from_fn(|_| (u64::MAX, Counts::default())),
             }),
+            ring: Mutex::new([(u64::MAX, 0); RATE_SECS]),
         }
     }
 
@@ -91,8 +97,63 @@ impl Stats {
         self.add(|c| c.rejected += 1);
     }
 
-    pub fn done(&self, outcome: Outcome, status: Option<u16>, queue_ms: u64, retries: u32) {
+    /// `n` more output chunks were just streamed to a client.
+    pub fn chunks(&self, n: u64) {
+        let sec = now_ms() / 1000;
+        let mut ring = self.ring.lock().unwrap();
+        let slot = &mut ring[(sec % RATE_SECS as u64) as usize];
+        if slot.0 != sec {
+            *slot = (sec, 0);
+        }
+        slot.1 += n;
+    }
+
+    /// Output chunks per second over the last `secs` complete seconds. Time
+    /// before the first output inside that window does not count, so a stream
+    /// that started 3 s ago is not averaged down by 7 s of silence before it.
+    fn rate_over(&self, secs: u64) -> f64 {
+        let now = now_ms() / 1000;
+        let ring = self.ring.lock().unwrap();
+        let (mut total, mut oldest) = (0u64, 0u64);
+        for i in 1..=secs {
+            let id = now.saturating_sub(i);
+            let slot = ring[(id % RATE_SECS as u64) as usize];
+            if slot.0 == id && slot.1 > 0 {
+                total += slot.1;
+                oldest = i;
+            }
+        }
+        if oldest == 0 { 0.0 } else { total as f64 / oldest as f64 }
+    }
+
+    pub fn rate(&self) -> Rate {
+        Rate { now: self.rate_over(10), last60s: self.rate_over(60) }
+    }
+
+    pub fn done(
+        &self,
+        outcome: Outcome,
+        status: Option<u16>,
+        queue_ms: u64,
+        retries: u32,
+        tokens: Option<&Tokens>,
+    ) {
         self.add(|c| {
+            if let Some(t) = tokens {
+                c.out_tokens += t.out_tokens;
+                c.in_tokens += t.in_tokens;
+                if t.estimated {
+                    c.est_reqs += 1;
+                }
+                if t.gen_ms > 0 {
+                    c.gen_tokens += t.gen_tokens;
+                    c.gen_ms += t.gen_ms;
+                }
+                if t.ttft_ms > 0 {
+                    c.ttft_ms += t.ttft_ms;
+                    c.ttft_n += 1;
+                }
+            }
             c.requests += 1;
             if queue_ms >= QUEUED_MS {
                 c.queued += 1;
@@ -138,10 +199,10 @@ mod tests {
     #[test]
     fn done_classifies_outcomes() {
         let s = Stats::new();
-        s.done(Outcome::Ok, Some(200), 0, 0);
-        s.done(Outcome::Ok, Some(429), 250, 2);
-        s.done(Outcome::LeftQueue, None, 40, 0);
-        s.done(Outcome::QueueTimeout, None, 900, 0);
+        s.done(Outcome::Ok, Some(200), 0, 0, None);
+        s.done(Outcome::Ok, Some(429), 250, 2, None);
+        s.done(Outcome::LeftQueue, None, 40, 0, None);
+        s.done(Outcome::QueueTimeout, None, 900, 0, None);
         s.rejected();
         let (t, minutes) = s.snapshot();
         assert_eq!(t.requests, 4);
@@ -154,5 +215,47 @@ mod tests {
         assert_eq!(t.max_wait_ms, 900);
         assert_eq!(minutes.len(), BUCKETS);
         assert_eq!(minutes.iter().map(|m| m.counts.requests).sum::<u64>(), 4);
+    }
+
+    #[test]
+    fn done_adds_token_figures() {
+        let s = Stats::new();
+        let t = Tokens { out_tokens: 120, in_tokens: 900, estimated: true, ttft_ms: 700, gen_tokens: 119, gen_ms: 5000 };
+        s.done(Outcome::Ok, Some(200), 0, 0, Some(&t));
+        s.done(Outcome::Ok, Some(200), 0, 0, Some(&Tokens { out_tokens: 4, in_tokens: 10, ..Tokens::default() }));
+        let (c, minutes) = s.snapshot();
+        assert_eq!((c.out_tokens, c.in_tokens, c.est_reqs), (124, 910, 1));
+        assert_eq!((c.gen_tokens, c.gen_ms, c.ttft_ms, c.ttft_n), (119, 5000, 700, 1));
+        assert_eq!(minutes.iter().map(|m| m.counts.out_tokens).sum::<u64>(), 124);
+    }
+
+    #[test]
+    fn rate_counts_complete_seconds_only() {
+        let s = Stats::new();
+        let sec = now_ms() / 1000;
+        {
+            let mut ring = s.ring.lock().unwrap();
+            for i in 1..=10u64 {
+                ring[((sec - i) % RATE_SECS as u64) as usize] = (sec - i, 20);
+            }
+            ring[((sec - 30) % RATE_SECS as u64) as usize] = (sec - 30, 600);
+            ring[((sec - 100) % RATE_SECS as u64) as usize] = (sec - 100, 9999); // too old
+            ring[(sec % RATE_SECS as u64) as usize] = (sec, 5000); // the current second is incomplete
+        }
+        let r = s.rate();
+        assert!((r.now - 20.0).abs() < 1e-9, "{}", r.now);
+        assert!((r.last60s - (200.0 + 600.0) / 30.0).abs() < 1e-9, "{}", r.last60s);
+        // a stream that began 3 s ago is not averaged down by the silence before it
+        let fresh = Stats::new();
+        {
+            let mut ring = fresh.ring.lock().unwrap();
+            for i in 1..=3u64 {
+                ring[((sec - i) % RATE_SECS as u64) as usize] = (sec - i, 100);
+            }
+        }
+        assert!((fresh.rate().now - 100.0).abs() < 1e-9, "{}", fresh.rate().now);
+        assert_eq!(Stats::new().rate().now, 0.0);
+        s.chunks(3);
+        assert!(s.ring.lock().unwrap().iter().any(|&(id, n)| id == now_ms() / 1000 && n >= 3));
     }
 }
