@@ -38,6 +38,7 @@ let
   });
   t3Pair = pkgs.callPackage ./pkgs/t3-pair/package.nix { inherit t3code; };
   llmToolkit = pkgs.callPackage ./pkgs/llm-toolkit/package.nix { };
+  wisprFlow = pkgs.callPackage ./pkgs/wispr-flow/package.nix { };
 in
 
 {
@@ -49,6 +50,9 @@ in
       # below). `llm tui` shows the e-INFRA request queue and the OCR queue; `llm ocr ...` is
       # what OpenCode's ocr_image/ocr_pdf tools call; `local-ocr` is the old name for it.
       llmToolkit
+
+      # Wispr Flow dictation (pkgs/wispr-flow, pinned AppImage).
+      wisprFlow
 
       pkgs.vlc
       pkgs.digikam
