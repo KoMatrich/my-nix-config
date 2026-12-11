@@ -37,7 +37,7 @@ let
     '';
   });
   t3Pair = pkgs.callPackage ./pkgs/t3-pair/package.nix { inherit t3code; };
-  localOcr = pkgs.callPackage ./pkgs/local-ocr/package.nix { };
+  llmToolkit = pkgs.callPackage ./pkgs/llm-toolkit/package.nix { };
 in
 
 {
@@ -45,9 +45,10 @@ in
     # module from users.users.<name> (configuration.nix).
 
     home.packages = [
-      # Offline PaddleOCR-VL image/PDF transcription for OpenCode's last-resort
-      # ocr_image/ocr_pdf tools below; the model loads on CPU only per invocation.
-      localOcr
+      # `llm`: CLI + TUI of the llm-toolkit daemon (service: systemd.user.services.llm-toolkit
+      # below). `llm tui` shows the e-INFRA request queue and the OCR queue; `llm ocr ...` is
+      # what OpenCode's ocr_image/ocr_pdf tools call; `local-ocr` is the old name for it.
+      llmToolkit
 
       pkgs.vlc
       pkgs.digikam
@@ -185,13 +186,15 @@ in
 
     # OpenCode auto-discovers this global plugin. Pin the executable to the
     # same Nix package instead of relying on PATH in GUI/agent environments.
-    home.file.".config/opencode/plugins/local-ocr.js".text =
-      builtins.replaceStrings [ "__LOCAL_OCR__" ] [ "${localOcr}/bin/local-ocr" ]
-        (builtins.readFile ./pkgs/local-ocr/opencode-plugin.js);
+    # (Renamed from local-ocr.js; Home Manager drops the old link.)
+    home.file.".config/opencode/plugins/llm-toolkit-ocr.js".text =
+      builtins.replaceStrings [ "__LLM__" ] [ "${llmToolkit}/bin/llm" ]
+        (builtins.readFile ./pkgs/llm-toolkit/opencode-plugin.js);
 
     # ~/.local/bin is already on PATH and, unlike /etc/profiles, is refreshed by
-    # standalone Home Manager activation too. Keep the manual CLI in step.
-    home.file.".local/bin/local-ocr".source = "${localOcr}/bin/local-ocr";
+    # standalone Home Manager activation too. Keep the manual CLIs in step.
+    home.file.".local/bin/llm".source = "${llmToolkit}/bin/llm";
+    home.file.".local/bin/local-ocr".source = "${llmToolkit}/bin/local-ocr";
 
     programs.git = {
       package = pkgs.gitFull;
@@ -254,6 +257,47 @@ in
       };
     };
     
+    # The llm-toolkit daemon: one idle-cheap process (a few MB, no wakeups) hosting
+    #  - proxy: queues opencode's requests to llm.ai.e-infra.cz so they stay under
+    #    the key's max_parallel_requests limit (4) instead of being rejected, which
+    #    left T3 Code threads stuck "running". opencode.json points
+    #    provider.llm.options.baseURL at 127.0.0.1:4141, as it did for the old
+    #    einfra-gate. Status: curl 127.0.0.1:4141/_gate/status
+    #  - ocr: a one-job-at-a-time queue in front of PaddleOCR-VL (llama.cpp, GPU with
+    #    CPU fallback), started on demand and unloaded after LLM_OCR_IDLE_SECS idle.
+    # Watch both with `llm tui`. Docs and settings: docs/LLM-TOOLKIT.md.
+    # Restarting it cuts any generation in progress.
+    systemd.user.services.llm-toolkit = {
+      Unit = {
+        Description = "LLM toolkit (e-INFRA request queue + on-demand OCR)";
+        Before = [ "t3code.service" ];
+      };
+      Install.WantedBy = [ "default.target" ];
+      Service = {
+        ExecStart = "${pkgs.lib.getExe llmToolkit} daemon";
+        Environment = [
+          "LLM_MODULES=proxy,ocr"
+          "LLM_PROXY_HOST=127.0.0.1"
+          "LLM_PROXY_PORT=4141"
+          "LLM_PROXY_UPSTREAM=https://llm.ai.e-infra.cz"
+          "LLM_PROXY_SLOTS=4"
+          # The CUDA llama.cpp from apps/llm.nix. Through the system profile, so
+          # a rebuild updates it without touching this unit.
+          "LLM_OCR_LLAMA_SERVER=/run/current-system/sw/bin/llama-server"
+          "LLM_OCR_CONCURRENCY=1"
+          "LLM_OCR_IDLE_SECS=90"
+        ];
+        Restart = "on-failure";
+        RestartSec = 2;
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        # The OCR engine (a child process) is the only big thing here: ~0.7 GiB
+        # on the GPU path, ~2.5 GiB on the CPU path. A runaway ends at the cap.
+        MemoryHigh = "4G";
+        MemoryMax = "6G";
+      };
+    };
+
     # Pairings expire; offer a new one a week ahead (pkgs/t3-pair).
     systemd.user.services.t3-pair-check = {
       Unit.Description = "Warn before T3 Code pairings expire";

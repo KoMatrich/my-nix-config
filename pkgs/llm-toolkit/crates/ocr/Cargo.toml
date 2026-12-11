@@ -1,0 +1,26 @@
+[package]
+name = "llm-ocr"
+description = "On-demand local OCR service: a bounded queue in front of a llama.cpp PaddleOCR-VL engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+bytes.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+# Only for formats llama.cpp cannot read itself (WebP, GIF, TIFF, BMP); PNG and
+# JPEG are passed through untouched.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+libc.workspace = true
+llm-core = { path = "../core" }
+ratatui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile = "3"
+tokio.workspace = true

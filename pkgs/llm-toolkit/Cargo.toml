@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/proxy", "crates/ocr", "crates/llm"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# One set of versions for every crate, so the lock file stays small.
+[workspace.dependencies]
+anyhow = "1"
+base64 = "0.22"
+bytes = "1"
+fastrand = "2"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12", "webpki-roots"] }
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "server", "tokio"] }
+libc = "0.2"
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "io-util", "macros", "signal", "process", "fs"] }
+
+# Idle cost is what this project is for: small, stripped, no unwinding tables.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
