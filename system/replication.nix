@@ -14,8 +14,11 @@
       source = {
         frequently = 16;      # 16 x 15min = 4 hours of fine-grained history
         frequent_period = 15;
-        hourly = 48;
-        daily = 14;
+        # Kept short on the NVMe: a deleted big file stays pinned by
+        # snapshots for at most a week. The SSD replica keeps the long
+        # history (backup template below), so nothing is lost.
+        hourly = 24;
+        daily = 7;
         monthly = 0;
         autosnap = true;
         autoprune = true;
