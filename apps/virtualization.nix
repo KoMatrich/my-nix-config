@@ -33,5 +33,13 @@
   environment.systemPackages = with pkgs; [
     docker-compose
     distrobox
+
+    # QEMU VM management and desktop access for the disposable Windows test VM.
+    quickemu
+    quickgui
+    qemu
+    swtpm
+    virt-viewer
+    freerdp
   ];
 }
