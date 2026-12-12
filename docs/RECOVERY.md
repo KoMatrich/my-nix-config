@@ -16,9 +16,12 @@ service. What the messages mean:
 - **`Rollback root filesystem` failed** — either the import above failed first
   (the rollback unit only has `After=`, so it runs and fails too), or the
   `zroot/local/root@blank` snapshot is missing.
-- **`the root account is locked`** in emergency mode — not the root cause:
-  initrd emergency access is disabled, so *any* initrd failure ends with this
-  message. Boot the live USB to diagnose.
+- **Emergency shell in the initrd** — any stage-1 failure (import, mount)
+  drops to a passwordless root shell (`boot.initrd.systemd.emergencyAccess`,
+  `system/zfs.nix`) with `zfs` and `zpool` available. Diagnose from there
+  with the commands below (no `-R /mnt`, no `sudo`); the live USB is only the
+  last resort. Generations from before this change still end with
+  `the root account is locked` — boot the live USB for those.
 
 ### Diagnose from the live USB
 
@@ -254,9 +257,35 @@ with force from a live system: `zpool import -f zroot`. Don't change it.
 
 ## Pool is 100% full and everything is failing
 
+Every boot, the initrd drops the 2 GB `zroot/reserved-boot` reservation
+before the root rollback, so a full pool alone should no longer stop the
+boot; `zfs-space-guard` puts it back afterwards and notifies you if the pool
+is still too full (`systemctl status zfs-space-guard`). The 10 GB
+`zroot/reserved` is never touched automatically — it is yours:
+
 ```sh
 sudo zfs set refreservation=none zroot/reserved    # instantly frees 10 GB
 gc                                                 # clean old generations
 zsnaps                                             # find fat snapshots to destroy
-sudo zfs set refreservation=10G zroot/reserved     # restore the safety net
+sudo zfs set refreservation=10G zroot/reserved     # or let zfs-space-guard restore it
 ```
+
+### Boot still fails: the initrd emergency shell
+
+Any stage-1 failure lands in a root shell. To get it on purpose: hold
+**Space** at power-on, press `e` on the entry, append
+`rd.systemd.unit=emergency.target`, Enter (stops before the pool is imported).
+
+```sh
+zpool import -N zroot 2>/dev/null; zfs load-key zroot   # if not done yet
+zfs set refreservation=none zroot/reserved              # +10 GB
+zfs rollback -r zroot/local/root@blank
+zfs list -o space -r zroot                              # find the hog
+zfs list -t snapshot -o name,used -s used zroot/safe/home | tail
+zfs destroy zroot/safe/home@<old-snapshot>              # if needed
+systemctl default                                       # continue booting
+```
+
+If the rollback itself fails at boot, the system still boots with the
+previous `/` and `zfs-space-guard` sends a "Root was not reset this boot"
+notification (`journalctl -b -u rollback`).

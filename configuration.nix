@@ -15,6 +15,7 @@
       ./system/user.nix
       ./system/notify.nix       # desktop alerts: failed backups, ZFS/SMART faults
       ./system/zfs.nix
+      ./system/disk-space.nix   # boot reservation restore after a full pool
       ./system/replication.nix
       ./system/usb-backup.nix   # offline backup to the USB HDD on plug-in
       ./system/shell.nix
