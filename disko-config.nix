@@ -96,6 +96,19 @@
             mountpoint = "/nix";
             options.mountpoint = "legacy";
           };
+          # Churny, rebuildable user data kept OUT of safe/home so the 15-min
+          # snapshots and the replica do not pin it: ~/.cache and the rootless
+          # Docker data root. Mounted by system/disk-space.nix (not here: the
+          # paths contain the user name, and this file is also run standalone
+          # by disko at install time).
+          "local/cache" = {
+            type = "zfs_fs";
+            options.mountpoint = "legacy";
+          };
+          "local/docker" = {
+            type = "zfs_fs";
+            options.mountpoint = "legacy";
+          };
           # safe/* = the data that matters; snapshotted + replicated to zstorage
           "safe" = {
             type = "zfs_fs";
@@ -118,6 +131,16 @@
             options = {
               canmount = "off";
               refreservation = "10G";
+            };
+          };
+          # Released by the initrd before the root rollback on every boot and
+          # restored after boot by zfs-space-guard (system/disk-space.nix),
+          # which also creates it if missing.
+          "reserved-boot" = {
+            type = "zfs_fs";
+            options = {
+              canmount = "off";
+              refreservation = "2G";
             };
           };
         };

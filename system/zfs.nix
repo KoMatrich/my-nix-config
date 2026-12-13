@@ -25,6 +25,13 @@
   # snapshot on every boot, after the pool is imported and unlocked but before
   # the root filesystem is mounted.
   boot.initrd.systemd.enable = true;
+  #
+  # Before rolling back it drops the 2G zroot/reserved-boot reservation, so a
+  # pool that filled up during the last session still has room for the
+  # rollback and the mounts; zfs-space-guard (system/disk-space.nix) puts it
+  # back after boot. The unit is only wanted, not required: if the rollback
+  # fails the boot continues with the old /, and /run/rollback-failed (/run
+  # survives switch-root) makes the guard tell you.
   boot.initrd.systemd.services.rollback = {
     description = "Rollback root filesystem to blank snapshot";
     wantedBy = [ "initrd.target" ];
@@ -32,10 +39,29 @@
     before = [ "sysroot.mount" ];
     unitConfig.DefaultDependencies = "no";
     serviceConfig.Type = "oneshot";
+    # A stuck rollback must not hang the boot forever.
+    serviceConfig.TimeoutSec = "2min";
     script = ''
-      ${config.boot.zfs.package}/sbin/zfs rollback -r zroot/local/root@blank
+      zfs=${config.boot.zfs.package}/sbin/zfs
+      $zfs set refreservation=none zroot/reserved-boot \
+        || echo "could not release zroot/reserved-boot, continuing"
+      if ! $zfs rollback -r zroot/local/root@blank; then
+        touch /run/rollback-failed
+        exit 1
+      fi
     '';
   };
+
+  # Any stage-1 failure (pool import, a mount) lands in a root shell with
+  # zfs/zpool instead of "the root account is locked". Passwordless on
+  # purpose: the real root hash lives on /persist, which the initrd cannot
+  # read, and hashes are kept out of git. This adds nothing for someone at
+  # the keyboard - the ESP and initrd are unencrypted and the systemd-boot
+  # editor can already change the kernel command line - and the pool key is
+  # never in the initrd. Get the shell on purpose: hold Space at power-on,
+  # `e` on the entry, append rd.systemd.unit=emergency.target.
+  # What to do in it: docs/RECOVERY.md, "Pool is 100% full".
+  boot.initrd.systemd.emergencyAccess = true;
 
   # NumLock on for the zroot passphrase prompt. The prompt is a plain
   # systemd-ask-password query on /dev/tty1, so flipping the VT's default LED

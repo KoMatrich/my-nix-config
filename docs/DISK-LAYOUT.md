@@ -21,7 +21,10 @@ Only explicitly persisted state survives.
 | `zroot/local/nix` | `/nix` | Persistent; not backed up (rebuildable from this flake) |
 | `zroot/safe/home` | `/home` | Persistent; snapshotted every 15 min; replicated to SSD |
 | `zroot/safe/persist` | `/persist` | Persistent; snapshotted every 15 min; replicated to SSD |
-| `zroot/reserved` | — | 10 GB emergency reservation (see below) |
+| `zroot/local/cache` | `~/.cache` | Persistent; **not** snapshotted or replicated (disposable) |
+| `zroot/local/docker` | `~/.local/share/docker` | Rootless Docker data root; **not** snapshotted or replicated (images re-pull) |
+| `zroot/reserved` | — | 10 GB emergency reservation, manual (see below) |
+| `zroot/reserved-boot` | — | 2 GB, released by the initrd every boot, restored after (see below) |
 
 ## Pool `zstorage` (SATA SSD — games + backups)
 
@@ -56,7 +59,7 @@ incremental base for the next run). Config: `system/usb-backup.nix`.
 | Event | Result |
 |---|---|
 | Reboot | Everything on `/` outside persisted paths is gone (that's the point). `/home`, `/persist`, `/nix`, `/games` untouched. |
-| Accidental `rm` in /home | Restore from 15-min snapshots (see RECOVERY.md), up to 14 days back. |
+| Accidental `rm` in /home | Restore from 15-min snapshots (see RECOVERY.md), up to 7 days back on the NVMe, 30 days + 3 monthly from the SSD replica. |
 | NVMe dies | Reinstall on new disk; `/home` + `/persist` restored from `zstorage/backup/*` — at most ~15 min of work lost. Games re-download. |
 | SATA SSD dies | Nothing important lost. System runs fine; replication timers fail loudly until the disk is replaced. Games and ComfyUI models re-download. |
 | Both die at once | Restore `/home` + `/persist` from the USB HDD (`zusb`) — as fresh as the last time it was plugged in. See RECOVERY.md. |
@@ -65,7 +68,8 @@ incremental base for the next run). Config: `system/usb-backup.nix`.
 ## Redundancy model
 
 - **sanoid** snapshots `zroot/safe/{home,persist}` every 15 minutes.
-  Retention on the source: 16 × 15 min, 48 hourly, 14 daily.
+  Retention on the source: 16 × 15 min, 24 hourly, 7 daily (kept short so
+  deleted files stop pinning NVMe space; the replica keeps the long history).
 - **syncoid** replicates those snapshots to `zstorage/backup/*` every
   15 minutes (offset by 5 min). Retention on the backup: 72 hourly,
   30 daily, 3 monthly.
@@ -75,7 +79,7 @@ incremental base for the next run). Config: `system/usb-backup.nix`.
 - **Offline copy**: on plug-in, syncoid raw-sends the same datasets to the
   USB HDD (`zusb`). It runs with `--create-bookmark`, leaving a bookmark on
   the source so the next run stays incremental even if the drive was
-  unplugged longer than the 14-day source retention. Status:
+  unplugged longer than the 7-day source retention. Status:
   `zbackup-usb-status`; run manually: `zbackup-usb`.
 
 ## Encryption / key model
@@ -113,3 +117,16 @@ sudo zfs set refreservation=none zroot/reserved   # frees 10 GB
 ```
 
 Then clean up (old snapshots, `gc` alias) and restore the reservation.
+
+The boot path protects itself with a second, smaller reservation:
+`zroot/reserved-boot` (2 GB) is released by the initrd right before the
+`@blank` rollback, so a pool that filled up during the last session still
+has room for the rollback and the mounts. `zfs-space-guard`
+(`system/disk-space.nix`, at boot + every 15 min) recreates it if missing,
+restores both reservations, and notifies if it cannot (pool still full) or
+if the rollback failed. If stage 1 fails anyway, the initrd drops to a root
+shell — see RECOVERY.md, "Pool is 100% full".
+
+`~/.cache` and the rootless Docker data root live on their own
+`zroot/local/*` datasets (mounted `nofail` by `system/disk-space.nix`), so
+caches and image layers are never pinned by the 15-minute snapshots.

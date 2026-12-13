@@ -34,6 +34,8 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 
 **Disk/impermanence model** ("erase your darlings" — full detail in `docs/DISK-LAYOUT.md`): root (`/`) is ZFS-rolled-back to an empty snapshot on every boot; only `/home`, `/persist`, `/nix` and `/games` survive. If a change needs a path outside `/home` to persist across reboots, add it to `apps/impermanence.nix` — find what needs persisting with the `fsdiff` alias. `/etc/nixos` itself lives on `/persist` (bind-mounted), which is why the git repo survives a reboot.
 
+**Full-pool protection** (`system/disk-space.nix`): the initrd rollback first releases the 2G `zroot/reserved-boot`, `zfs-space-guard` restores it (and the manual 10G `zroot/reserved`) after boot, and the initrd has a passwordless emergency shell (`system/zfs.nix`). `~/.cache` and rootless Docker data are on unsnapshotted `zroot/local/{cache,docker}`.
+
 **Two ZFS pools**: `zroot` (NVMe, the live system + `/home`/`/persist`) and `zstorage` (SATA SSD, Steam library + encrypted raw-send replica of `zroot/safe/{home,persist}` via sanoid/syncoid every 15 min, config in `system/replication.nix`). See `docs/DISK-LAYOUT.md` for the full redundancy/encryption model, `docs/RECOVERY.md` for disk-failure procedures, `docs/INSTALL.md` for a from-scratch reinstall.
 
 **Flake inputs with non-obvious pinning** (see comments in `flake.nix` for the why on each):
