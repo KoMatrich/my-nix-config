@@ -23,6 +23,8 @@ Only explicitly persisted state survives.
 | `zroot/safe/persist` | `/persist` | Persistent; snapshotted every 15 min; replicated to SSD |
 | `zroot/local/cache` | `~/.cache` | Persistent; **not** snapshotted or replicated (disposable) |
 | `zroot/local/docker` | `~/.local/share/docker` | Rootless Docker data root; **not** snapshotted or replicated (images re-pull) |
+| `zroot/local/vms` | `~/VMs` | quickemu/test VM disks; **not** snapshotted or replicated (recreatable) |
+| `zroot/local/unity` | `~/Unity/Hub/Editor` | Unity editor installs; **not** snapshotted or replicated (Hub re-downloads) |
 | `zroot/reserved` | — | 10 GB emergency reservation, manual (see below) |
 | `zroot/reserved-boot` | — | 2 GB, released by the initrd every boot, restored after (see below) |
 

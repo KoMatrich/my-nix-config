@@ -15,10 +15,12 @@
 # Test the notification path without touching the pool:
 #   sudo touch /run/rollback-failed && sudo systemctl start zfs-space-guard
 #
-# Also mounts two unsnapshotted datasets over churny dirs in the user's home
+# Also mounts unsnapshotted datasets over churny dirs in the user's home
 # (zroot/local/cache -> ~/.cache, zroot/local/docker -> rootless Docker's
-# ~/.local/share/docker), so sanoid/syncoid stop pinning and replicating
-# image layers and caches. nofail: a missing dataset only means the data
+# ~/.local/share/docker, zroot/local/vms -> ~/VMs, zroot/local/unity ->
+# ~/Unity/Hub/Editor), so sanoid/syncoid stop pinning and replicating
+# image layers, caches, VM disks and editor installs. A dataset created on a
+# live system must be migrated by hand first, see docs/DISK-LAYOUT.md. nofail: a missing dataset only means the data
 # lands in /home as before, never a failed boot.
 { config, lib, pkgs, ... }:
 let
@@ -30,6 +32,10 @@ let
   cacheMounts = {
     "${home}/.cache" = { device = "zroot/local/cache"; mode = "0700"; };
     "${home}/.local/share/docker" = { device = "zroot/local/docker"; mode = "0710"; };
+    # Disposable bulk data: quickemu/test VM disks (qcow2 churn pins a whole
+    # snapshot window) and Unity editor installs (re-downloadable via Hub).
+    "${home}/VMs" = { device = "zroot/local/vms"; mode = "0755"; };
+    "${home}/Unity/Hub/Editor" = { device = "zroot/local/unity"; mode = "0755"; };
   };
 
   # dataset -> refreservation; the guard only writes a value that differs.

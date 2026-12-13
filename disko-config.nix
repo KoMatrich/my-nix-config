@@ -109,6 +109,15 @@
             type = "zfs_fs";
             options.mountpoint = "legacy";
           };
+          # ~/VMs (quickemu disks) and ~/Unity/Hub/Editor (editor installs).
+          "local/vms" = {
+            type = "zfs_fs";
+            options.mountpoint = "legacy";
+          };
+          "local/unity" = {
+            type = "zfs_fs";
+            options.mountpoint = "legacy";
+          };
           # safe/* = the data that matters; snapshotted + replicated to zstorage
           "safe" = {
             type = "zfs_fs";
