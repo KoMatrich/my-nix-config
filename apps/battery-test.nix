@@ -13,18 +13,11 @@
 #     runtime-PM state, devices still pinned at power/control=on and
 #     processes holding /dev/nvidia*. Logs to ~/battery-test/<entry>-<date>.log.
 #     `battery-test --compare` prints every run's SUMMARY line.
-#   - "no-dgpu" boot entry: NVIDIA driver not loaded, and udev removes the
-#     GPU's PCI functions so its root port (00:01.0) can power the slot off
-#     (D3cold via ACPI _PR3). No CUDA, no offload, no HDMI/DP (those ports are
-#     wired to the dGPU) in this entry.
-#   - "no-dgpu-aspm" boot entry: no-dgpu plus PCIe ASPM forced on despite
-#     the FADT, with L1 substates (powersupersave). The kernel warns this can
-#     hang some machines; that is why it is a separate entry.
 #
 # Procedure: same conditions for every run (unplugged for a minute or two,
 # same brightness, same power profile, same apps open, ideally few, lid open,
-# Wi-Fi on). Run `sudo battery-test` once on each of: default, nvidia-open,
-# no-dgpu, no-dgpu-aspm (hold Space at power-on for the boot menu), then
+# Wi-Fi on). Run `sudo battery-test` once on each of: default, nvidia-open
+# (hold Space at power-on for the boot menu), then
 # `battery-test --compare`. What to look at: PkgWatt and how much of the time
 # the package reaches pc8/pc10 (Pk%pc10) are the reliable signal; battery_w
 # vs power_now_w differing by >10-15% means the energy counter was too coarse
@@ -43,23 +36,6 @@ let
 
   # The CPU's PCIe root port the dGPU hangs off (PEG, 00:01.0 on this board).
   rootPort = "0000:00:01.0";
-
-  # No NVIDIA driver, dGPU removed from the PCI bus so its root port powers
-  # the slot off (verified: 00:01.0 reaches D3cold).
-  noDgpu = {
-    # Without "nvidia" here the whole hardware.nvidia module (driver, PRIME
-    # offload, nvidia-drm) is off; GNOME/Hyprland run on i915 as they already
-    # do in the default entry.
-    services.xserver.videoDrivers = lib.mkForce [ "modesetting" ];
-    boot.blacklistedKernelModules = [ "nouveau" "nvidia" "nvidia_drm" "nvidia_modeset" "nvidia_uvm" ];
-    # Remove the GPU's PCI functions (HDMI audio 0x0403, VGA/3D 0x03xx) so
-    # nothing can wake them and the root port can runtime-suspend and cut
-    # power. Same approach as the Arch wiki's "fully power down discrete GPU".
-    services.udev.extraRules = ''
-      ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x040300", ATTR{power/control}="auto", ATTR{remove}="1"
-      ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03[0-9]*", ATTR{power/control}="auto", ATTR{remove}="1"
-    '';
-  };
 
   turbostatColumns = "Busy%,PkgWatt,CorWatt,GFXWatt,Pkg%pc2,Pkg%pc3,Pkg%pc6,Pkg%pc8,Pk%pc10";
 
@@ -206,18 +182,4 @@ in
   # turbostat reads the package energy and C-state counters through
   # /dev/cpu/*/msr; the msr driver is a module and nothing else loads it.
   boot.kernelModules = [ "msr" ];
-
-  specialisation.no-dgpu.configuration = {
-    imports = [ noDgpu ];
-    system.nixos.tags = [ "no-dgpu" ];
-  };
-
-  # On top of no-dgpu: measured 2026-12-04, the dGPU's PCIe link alone kept
-  # the package out of PC8 (0% on default, 55% on no-dgpu), so ASPM can only
-  # show its effect once the dGPU is gone. Compare against the no-dgpu runs.
-  specialisation.no-dgpu-aspm.configuration = {
-    imports = [ noDgpu ];
-    system.nixos.tags = [ "no-dgpu-aspm" ];
-    boot.kernelParams = [ "pcie_aspm=force" "pcie_aspm.policy=powersupersave" ];
-  };
 }
