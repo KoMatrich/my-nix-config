@@ -104,7 +104,15 @@ in
   fileSystems = lib.mapAttrs (_: m: {
     inherit (m) device;
     fsType = "zfs";
-    options = [ "nofail" ];
+    options = [
+      "nofail"
+      # nofail also drops the implicit ordering before local-fs.target, so
+      # these would unmount while the user session still holds them ("target
+      # is busy", which then keeps /home busy too). Restore the ordering only.
+      "x-systemd.before=local-fs.target"
+      # Otherwise Files lists the non-hidden ones (VMs, Editor) as drives.
+      "x-gvfs-hide"
+    ];
   }) cacheMounts;
 
   # A fresh dataset's root dir belongs to root; hand it to the user. tmpfiles
