@@ -9,7 +9,8 @@
 #     A service name from /etc/services (`devport open http`) or part of the
 #     name of a listening process (`devport open .gnome-`) works too.
 #   - `devport check` lists everything that is listening and whether the LAN
-#     can reach it. The devport-watch user service does the asking for you:
+#     can reach it, minus what is meant to stay blocked (ignoredPorts below and
+#     Tailscale-only sockets; `--all` shows those too). The devport-watch user service does the asking for you:
 #     when a program starts listening on a TCP port that is not open to the LAN,
 #     a notification offers "Open until reboot" (polkit, then `devport open`).
 #     "Never ask for <program>" is remembered in ~/.local/state/devport/ignore.
@@ -19,6 +20,15 @@
 let
   devPorts = [ 3000 5174 ];
   tailnetOnlyTCPPorts = [ 22 3773 ];
+
+  # Listening sockets that are meant to stay blocked, so `devport check` does
+  # not list them (`devport check --all` still does). Sockets bound only to
+  # Tailscale addresses (tailscaled's random peer ports) are skipped
+  # automatically, by address.
+  ignoredPorts = [
+    { proto = "tcp"; port = 9993; reason = "ZeroTier local control API (loopback use, needs auth token)"; }
+  ];
+  ignoreFile = pkgs.writeText "devport-ignore.json" (builtins.toJSON ignoredPorts);
 
   devportHelper = pkgs.writers.writePython3Bin "devport-helper"
     { doCheck = false; }
@@ -39,6 +49,7 @@ let
       # Store path, not the /run/current-system symlink: the NOPASSWD sudo
       # rule for `check` below names it.
       [ "$(id -u)" -eq 0 ] || exec sudo "$(readlink -f "$0")" "$@"
+      export DEVPORT_IGNORE=${ignoreFile}
 
       cmd=''${1:-}
       case "$cmd" in

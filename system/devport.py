@@ -2,6 +2,9 @@
 
   check [--all] [--json]   (root) every non-loopback listening socket and
                            whether the firewall lets the LAN reach it.
+                           Blocked sockets that are expected to stay blocked
+                           (ignoredPorts in firewall.nix, Tailscale-only
+                           binds) are hidden unless --all.
   match <text> [tcp|udp]   (root) "proto port procs" for each non-loopback
                            listener whose process name contains <text>.
   watch                    (user) desktop notification, with an "Open" button,
@@ -9,6 +12,7 @@
 
 Wired up in system/firewall.nix.
 """
+import ipaddress
 import json
 import os
 import re
@@ -19,6 +23,10 @@ import threading
 import time
 
 EPHEMERAL = 32768  # net.ipv4.ip_local_port_range starts here
+# Address ranges that only exist on the Tailscale interface. A socket bound
+# only to these cannot be reached from the LAN, whatever the firewall says.
+OVERLAY_NETS = [ipaddress.ip_network(n)
+                for n in ("100.64.0.0/10", "fd7a:115c:a1e0::/48")]
 # Tokens of an accept rule that do not narrow who may connect.
 NEUTRAL = {"-A", "-p", "-m", "--dport", "--comment", "-j"}
 
@@ -94,6 +102,30 @@ def accept_rules():
     return rules
 
 
+def ignore_list():
+    """{(proto, port): reason} from the declarative list in firewall.nix."""
+    path = os.environ.get("DEVPORT_IGNORE")
+    if not path:
+        return {}
+    with open(path) as f:
+        return {(e["proto"], e["port"]): e.get("reason", "") for e in json.load(f)}
+
+
+def overlay_only(addrs):
+    """True if every bound address is a Tailscale one (random ports, so they
+    cannot be listed by number)."""
+    if not addrs:
+        return False
+    for a in addrs:
+        try:
+            ip = ipaddress.ip_address(a.strip("[]"))
+        except ValueError:
+            return False
+        if not any(ip in net for net in OVERLAY_NETS):
+            return False
+    return True
+
+
 def classify(proto, port, procs, rules):
     if "docker-proxy" in procs:
         return "open", "docker publish bypasses the firewall"
@@ -119,11 +151,19 @@ def check(argv):
     if os.geteuid() != 0:
         sys.exit("devport check: must run as root (use `devport check`)")
     rules = accept_rules()
+    skip = ignore_list()
     rows = []
     for (proto, port), e in sorted(listeners(True).items()):
         if proto == "udp" and port >= EPHEMERAL and "--all" not in argv:
             continue  # client sockets (QUIC, mDNS replies, ...), not services
         status, note = classify(proto, port, e["procs"], rules)
+        if status == "blocked":
+            if (proto, port) in skip:
+                status, note = "ignored", skip[(proto, port)]
+            elif overlay_only(e["addrs"]):
+                status, note = "ignored", "bound to a Tailscale address only"
+        if status == "ignored" and "--all" not in argv:
+            continue  # expected to stay closed; `check --all` lists them
         rows.append({
             "proto": proto, "port": port,
             "procs": sorted(e["procs"]), "addrs": sorted(e["addrs"]),
@@ -132,7 +172,7 @@ def check(argv):
     if "--json" in argv:
         json.dump(rows, sys.stdout)
         return
-    color = {"open": "32", "limited": "33", "blocked": "31"}
+    color = {"open": "32", "limited": "33", "blocked": "31", "ignored": "2"}
     tty = sys.stdout.isatty()
     print(f"{'PROTO':<5} {'PORT':<5} {'PROCESS':<18} {'LISTENING ON':<24} LAN")
     for r in rows:
@@ -244,7 +284,7 @@ def watch():
         skip = ignored()
         for row in json.loads(res.stdout):
             key = (row["proto"], row["port"])
-            if (key not in new or row["status"] == "open"
+            if (key not in new or row["status"] in ("open", "ignored")
                     or row["port"] in NEVER_OPEN_PORTS):
                 continue
             if skip & set(row["procs"]):
