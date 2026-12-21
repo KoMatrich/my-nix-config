@@ -23,7 +23,7 @@ in
     # Model files are huge and re-downloadable; keep them off the small,
     # nearly-full zroot pool. Mounted from zstorage/ollama-models (see
     # disko-config.nix).
-    models = "/var/lib/ollama-models";
+    modelsDir = "/var/lib/ollama-models";
     # Only 4GB VRAM: never keep two models resident at once, always
     # unload the previous model before loading the newly requested one.
     environmentVariables = {

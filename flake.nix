@@ -7,12 +7,12 @@
 
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     
     disko.url = "github:nix-community/disko";
     disko.inputs.nixpkgs.follows = "nixpkgs";
     
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
     
     # impermanence's own nixpkgs/home-manager inputs are only used by its
@@ -27,18 +27,12 @@
     claude-code-nix.url = "github:sadjow/claude-code-nix";
 
     # llama.cpp with DSpark speculative decoding (--spec-type draft-dspark,
-    # llama.cpp PR #25173, merged 2026-07-28). nixos-26.05 ships b9190
+    # llama.cpp PR #25173, merged 2026-07-28). nixos-26.05 shipped b9190
     # (2026-05-16), which predates both DFlash and DSpark. Pinned to the exact
     # rev whose CUDA build is in cache.nixos-cuda.org -- bumping it is fine,
     # but check the cache first or you are in for a local CUDA compile.
     # Deliberately NOT following our nixpkgs: the newer llama.cpp is the point.
     nixpkgs-llama.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
-
-    # Temporary: Zotero from the last rev where it built. Newer nixos-26.05
-    # compiles its Firefox ESR 140 against nss 3.125.1, which fails
-    # (https://github.com/NixOS/nixpkgs/issues/595119). `update` does not move
-    # this pin; once that issue is fixed, delete this input and its overlay.
-    nixpkgs-zotero.url = "github:NixOS/nixpkgs/0dc498bfe49baeb18b0f9891e800b53bb2603193";
 
     # Herdr — agent runtime / terminal workspace manager (https://herdr.dev).
     # Builds from source (Rust), so it deliberately does NOT follow our
@@ -64,7 +58,6 @@
   outputs = {
     nixpkgs,
     nixpkgs-llama,
-    nixpkgs-zotero,
     home-manager,
     impermanence,
     disko,
@@ -88,8 +81,6 @@
               claude-code-nix.overlays.default
               herdr.overlays.default
               t3code.overlays.default
-              # Pinned Zotero, see the nixpkgs-zotero input.
-              (_final: _prev: { zotero = nixpkgs-zotero.legacyPackages.${system}.zotero; })
               # Claude Desktop (Anthropic's Linux beta, only shipped as a .deb),
               # repackaged in-repo; update procedure in its package.nix.
               (final: _prev: { claude-desktop = final.callPackage ./pkgs/claude-desktop/package.nix { }; })

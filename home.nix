@@ -149,18 +149,7 @@ in
       pkgs.freecad
       pkgs.net-tools
 
-      # Raspberry Pi Imager, for writing SD cards. nixos-26.05 ships 2.0.9;
-      # upstream is at 2.0.12, so version + src are overridden here. Drop the
-      # override once nixpkgs catches up (check `nix eval nixpkgs#rpi-imager.version`).
-      (pkgs.rpi-imager.overrideAttrs (old: rec {
-        version = "2.0.12";
-        src = pkgs.fetchFromGitHub {
-          owner = "raspberrypi";
-          repo = "rpi-imager";
-          tag = "v${version}";
-          hash = "sha256-oIq7+NxTh/IQH78xSfXLZeKx7uMJ3T7THychdb3QcZg=";
-        };
-      }))
+      pkgs.rpi-imager # Raspberry Pi Imager, for writing SD cards
 
       # Bootable USB writers (Rufus is Windows-only). Impression: GNOME app
       # for Linux/hybrid ISOs (dd-style). WoeUSB-ng: Windows installer ISOs,
