@@ -39,7 +39,6 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 **Two ZFS pools**: `zroot` (NVMe, the live system + `/home`/`/persist`) and `zstorage` (SATA SSD, Steam library + encrypted raw-send replica of `zroot/safe/{home,persist}` via sanoid/syncoid every 15 min, config in `system/replication.nix`). See `docs/DISK-LAYOUT.md` for the full redundancy/encryption model, `docs/RECOVERY.md` for disk-failure procedures, `docs/INSTALL.md` for a from-scratch reinstall.
 
 **Flake inputs with non-obvious pinning** (see comments in `flake.nix` for the why on each):
-- `nixpkgs-llama` deliberately does **not** follow the main `nixpkgs` — it needs a newer llama.cpp than `nixos-26.05` ships.
 - `claude-code-nix` supplies an overlay (tracks upstream Claude Code releases faster than nixpkgs) applied in the `outputs` block of `flake.nix`.
 
 **Secrets and MCP servers**: secrets live in `secrets/*.yaml`, encrypted with sops/age for the user key and the SSH host key (`.sops.yaml`), and are decrypted by sops-nix into `/run/secrets` at activation; never put a token in a `.nix` file. MCP servers for Claude Code/OpenCode/T3 are declared once in `apps/mcp.nix` (no ToolHive/gateway), see `docs/MCP.md`.

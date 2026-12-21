@@ -21,10 +21,9 @@
   # so already mounted), meaning one passphrase at boot unlocks everything.
   boot.zfs.extraPools = [ "zstorage" ];
 
-  # Modern systemd-based initrd. The rollback service resets / to the blank
-  # snapshot on every boot, after the pool is imported and unlocked but before
-  # the root filesystem is mounted.
-  boot.initrd.systemd.enable = true;
+  # The initrd is systemd-based (the only kind since NixOS 26.11). The rollback
+  # service resets / to the blank snapshot on every boot, after the pool is
+  # imported and unlocked but before the root filesystem is mounted.
   #
   # Before rolling back it drops the 2G zroot/reserved-boot reservation, so a
   # pool that filled up during the last session still has room for the

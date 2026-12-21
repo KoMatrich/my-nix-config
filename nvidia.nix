@@ -47,8 +47,8 @@
     # accessible via `nvidia-settings`.
     nvidiaSettings = true;
 
-    # Optionally, you may need to select the appropriate driver version for your specific GPU.
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
+    # Driver branch: hardware.nvidia.branch defaults to "stable" (26.05+), so no
+    # explicit package here; set branch = "beta" etc. to try another one.
     
     prime = {
       offload = {
