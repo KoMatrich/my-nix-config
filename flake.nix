@@ -32,6 +32,12 @@
     # is tested against. Exposes an overlay (applied in outputs below) and is
     # installed as pkgs.herdr in home.nix. Bump by editing the tag here.
     herdr.url = "github:herdrdev/herdr/v0.9.5";
+    # Except for rust-overlay: left to herdr's own lock, every `nix flake
+    # update` resets it to a revision old enough to trigger 26.11 deprecation
+    # warnings, which fail CI. The toolchain version is still herdr's choice.
+    herdr.inputs.rust-overlay.follows = "rust-overlay";
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
 
     # T3 Code (t3.codes) -- our fork of clementpoiret/t3code-flake, which wraps
     # the official release AppImage and bumps itself daily. Applied as an
