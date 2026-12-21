@@ -126,6 +126,10 @@ in
   # systemd.services.usbmuxd.serviceConfig.ExecStart = lib.mkForce
   #   "${config.services.usbmuxd.package}/bin/usbmuxd -U ${config.services.usbmuxd.user} -v --allow-heartless-wifi";
 
+  # ifuse needs the fusermount3 wrapper; since NixOS 26.11 programs.fuse is
+  # opt-in, so do not rely on gvfs/appimage happening to enable it.
+  programs.fuse.enable = true;
+
   environment.systemPackages = [
     pkgs.libimobiledevice # idevicepair, idevicebackup2, ideviceinfo, ...
     pkgs.ifuse            # mount the phone's media/app files: `ifuse ~/iPhone`

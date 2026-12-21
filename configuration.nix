@@ -52,6 +52,11 @@
   # cap, a burst of rebuilds inside nh's 7-day window can fill /boot and make
   # a switch fail half-way. Older generations stay in the store until `gc`.
   boot.loader.systemd-boot.configurationLimit = 10;
+  # Automatic boot assessment (26.11+): a new generation gets 3 tries to reach
+  # boot-complete.target; after that systemd-boot marks it bad and boots the
+  # last good one. Matters because autoupdate installs untested generations
+  # for the next boot (switch-to-configuration boot).
+  boot.loader.systemd-boot.bootCounting.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   # Skip the boot menu; hold Space during firmware handoff to get it back
   # (e.g. to select an older generation, or the nvidia-open
@@ -70,6 +75,10 @@
   };
   # zram is faster than reclaiming page cache, so swap aggressively into it.
   boot.kernel.sysctl."vm.swappiness" = 80;
+  # systemd-oomd (on by default) also watches user slices: under sustained
+  # memory pressure it kills the worst cgroup in the session (a runaway build,
+  # LLM, Blender...) instead of letting zram thrash freeze the desktop.
+  systemd.oomd.enableUserSlices = true;
   # No swap readahead: zram has no seek cost to amortize, so reading 8 pages
   # per fault (the default, 3) just decompresses pages nobody asked for.
   boot.kernel.sysctl."vm.page-cluster" = 0;
@@ -219,7 +228,9 @@
   # Flake-only system: no channels. `nixpkgs` in `nix shell nixpkgs#foo` and
   # <nixpkgs> both resolve to this system's pinned nixpkgs (flake registry).
   nix.channel.enable = false;
-  nix.settings.auto-optimise-store = true;
+  # Dedupe the store on a weekly timer instead of hard-linking every path as
+  # it is built (auto-optimise-store), which slowed down every build/rebuild.
+  nix.optimise.automatic = true;
 
   # CUDA packages are unfree, so cache.nixos.org never has them (llama-cpp
   # with cudaSupport, ollama-cuda). The NixOS CUDA team's cache does, as long
