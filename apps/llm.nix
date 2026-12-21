@@ -1,12 +1,5 @@
-{ config, lib, pkgs, nixpkgs-llama, ... }:
-let
-  # See flake.nix: nixos-26.05 ships llama.cpp b9190, which has neither DFlash
-  # nor DSpark speculative decoding. This pin has 0.4.0.
-  pkgsLlama = import nixpkgs-llama {
-    inherit (pkgs.stdenv.hostPlatform) system;
-    config.allowUnfree = true;   # CUDA
-  };
-in
+{ config, lib, pkgs, ... }:
+
 {
   # Local LLM daemon for opencode: swaps the loaded model per-request
   # (gpt-oss:20b vs qwen3:4b), unlike llama-server which serves one
@@ -34,8 +27,9 @@ in
   environment.systemPackages = [
     pkgs.llmfit
     # llama-server with --spec-type draft-dspark, for MiniCPM5-2B + its DSpark
-    # draft head (~1.55x decode on the 1650). See ~/Tools/llm.
-    (pkgsLlama.llama-cpp.override { cudaSupport = true; })
+    # draft head (~1.55x decode on the 1650). See ~/Tools/llm. nixos-26.11
+    # ships llama.cpp 1.0.0, which has it (26.05 needed a separate pin).
+    (pkgs.llama-cpp.override { cudaSupport = true; })
   ];
 
   # The upstream module hardcodes DynamicUser=true even when user/group are

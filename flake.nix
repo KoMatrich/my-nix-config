@@ -26,14 +26,6 @@
     # unfollowed lock entry is only what upstream tests/caches against.
     claude-code-nix.url = "github:sadjow/claude-code-nix";
 
-    # llama.cpp with DSpark speculative decoding (--spec-type draft-dspark,
-    # llama.cpp PR #25173, merged 2026-07-28). nixos-26.05 shipped b9190
-    # (2026-05-16), which predates both DFlash and DSpark. Pinned to the exact
-    # rev whose CUDA build is in cache.nixos-cuda.org -- bumping it is fine,
-    # but check the cache first or you are in for a local CUDA compile.
-    # Deliberately NOT following our nixpkgs: the newer llama.cpp is the point.
-    nixpkgs-llama.url = "github:NixOS/nixpkgs/ef34387ddd751e1ab8857adf4676492d32eb24ec";
-
     # Herdr — agent runtime / terminal workspace manager (https://herdr.dev).
     # Builds from source (Rust), so it deliberately does NOT follow our
     # nixpkgs: upstream pins nixos-unstable plus the rust-overlay toolchain it
@@ -57,7 +49,6 @@
 
   outputs = {
     nixpkgs,
-    nixpkgs-llama,
     home-manager,
     impermanence,
     disko,
@@ -74,7 +65,6 @@
       # Named after networking.hostName so `nh os switch` / `nixos-rebuild
       # --flake /etc/nixos` resolve it automatically.
       nixosConfigurations."BLACK-BOX" = nixpkgs.lib.nixosSystem {
-        specialArgs = { inherit nixpkgs-llama; };
         modules = [
           {
             nixpkgs.overlays = [
