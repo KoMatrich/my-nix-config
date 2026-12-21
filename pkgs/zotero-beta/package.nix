@@ -49,7 +49,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = fetchurl {
     url = "https://download.zotero.org/client/beta/${lib.escapeURL finalAttrs.version}/Zotero-${lib.escapeURL finalAttrs.version}_linux-x86_64.tar.xz";
-    hash = lib.fakeHash;
+    hash = "sha256-ZyPF+Wb4Ecox5VVyeRWXs5i9pr5j/XS/pA56POF+MBk=";
   };
 
   dontPatchELF = true;
