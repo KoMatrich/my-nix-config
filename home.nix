@@ -136,7 +136,9 @@ in
       pkgs.figma-linux
       pkgs.vue
 
-      pkgs.zotero
+      # Zotero 11 beta: Firefox ESR 153 runtime (Zotero 10 bundles the EOL
+      # ESR 140). See pkgs/zotero-beta/package.nix.
+      (pkgs.callPackage ./pkgs/zotero-beta/package.nix { })
       pkgs.obsidian
 
       pkgs.libreoffice-qt

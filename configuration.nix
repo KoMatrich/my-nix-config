@@ -197,12 +197,6 @@
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
-  # Zotero bundles Firefox ESR 140, which went EOL on 2026-10-13 and is marked
-  # insecure in nixpkgs. Upstream Zotero ships the same engine; allow exactly
-  # this version so a Zotero bump fails evaluation and gets a fresh look.
-  nixpkgs.config.permittedInsecurePackages = [
-    "firefox-esr-140-bin-unwrapped-140.17.0esr"
-  ];
 
   # List packages installed in system profile.
   environment.systemPackages = [
