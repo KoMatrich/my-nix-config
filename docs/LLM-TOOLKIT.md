@@ -84,10 +84,10 @@ The `done` log lines carry `outTokens` / `inTokens` / `estimated`; the JSON adds
 to `/_gate/stats`. No prompt, reply or key is ever stored: only counts and timestamps. Like the other
 counters, they reset when the daemon restarts.
 
-`~/.config/opencode/opencode.json` (hand-kept, not in Nix) is unchanged from the gate days:
+`~/.config/opencode/opencode.json` (hand-kept, not in Nix) needs:
 `provider.llm.options.baseURL = "http://127.0.0.1:4141/v1"`, with `headerTimeout` and `timeout` off
 (the proxy sends nothing while a request is queued, and opencode would otherwise abort after 5 min).
-Rollback target: `https://llm.ai.e-infra.cz/v1`. If the daemon is down, opencode gets "connection
+To bypass the proxy, set `baseURL` to `https://llm.ai.e-infra.cz/v1`. If the daemon is down, opencode gets "connection
 refused" immediately (visible), not a hang.
 
 ## ocr
@@ -162,11 +162,10 @@ pkgs/llm-toolkit/
 sees the module's JSON snapshot), then one line each in `crates/llm/src/registry.rs` (`panels()` and
 `modules_from_env()`). The daemon and the TUI only talk over the socket, so nothing else changes.
 
-## Replaced, and rollback
+## What it replaced
 
-`pkgs/einfra-gate/` (Node) and `pkgs/local-ocr/` (Python) and `docs/EINFRA-GATE.md` are no longer
-referenced by `home.nix` but are still in the tree, so a rollback is a revert of the `home.nix` change.
-Delete them once the toolkit has proven itself. Differences to know about:
+The Node `einfra-gate` and the Python `local-ocr` are gone (git history has them). Differences to
+know about:
 
 - The `einfra-gate` unit and `einfra-gate-top` are gone: use `llm tui`. Error messages from the proxy
   start with `llm-proxy:` instead of `einfra-gate:`.
