@@ -81,9 +81,6 @@ in
       # ~/.t3/tools/agent-device; without npm on PATH that spawn fails (NotFound)
       # and the Device panel reports "device hub not installed".
       pkgs.nodejs
-      # Herdr (herdr.dev) agent runtime; provided by the herdr flake's overlay
-      # (see flake.nix) and built from source there.
-      pkgs.herdr
       # Bare interpreter only (no libraries): coding agents and one-off scripts
       # assume `python3` exists. Project dependencies still belong in the
       # project dev shell, whose python shadows this one.
@@ -221,14 +218,14 @@ in
     programs.kitty.enable = true;
     programs.kitty.settings = {
       allow_remote_control = "socket-only";
+      listen_on = "unix:/tmp/kitty-{kitty_pid}";
+    };
+
     # No enableSshSupport: SSH keys come from GNOME's gcr-ssh-agent (passphrases
     # in the login keyring). With it on, home-manager's set-SSH_AUTH_SOCK
     # service races gcr's own `set-environment` and can leave apps (T3 Code's
     # `ssh localhost`, BatchMode) pointing at this agent, which holds no keys:
     # the key file is encrypted, so ssh fails and T3 asks for a passphrase.
-      listen_on = "unix:/tmp/kitty-{kitty_pid}";
-    };
-
     services.gpg-agent = {
       enable = true;
       defaultCacheTtl = 1800;

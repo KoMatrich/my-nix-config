@@ -40,7 +40,6 @@ Aliases (`rebuild`, `update`, `gc`, `zhealth`, `zsnaps`, `zbackup-status`, `devs
 
 **Flake inputs with non-obvious pinning** (see comments in `flake.nix` for the why on each):
 - `claude-code-nix` supplies an overlay (tracks upstream Claude Code releases faster than nixpkgs) applied in the `outputs` block of `flake.nix`.
-- `herdr` follows a top-level `rust-overlay` input; don't remove it, herdr's own lock pins one old enough to fail CI's no-eval-warnings step.
 
 **Secrets and MCP servers**: secrets live in `secrets/*.yaml`, encrypted with sops/age for the user key and the SSH host key (`.sops.yaml`), and are decrypted by sops-nix into `/run/secrets` at activation; never put a token in a `.nix` file. MCP servers for Claude Code/OpenCode/T3 are declared once in `apps/mcp.nix` (no ToolHive/gateway), see `docs/MCP.md`.
 
