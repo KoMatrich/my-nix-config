@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, osConfig, pkgs, ... }:
 
 let
   t3codeOptions = {
@@ -37,7 +37,6 @@ let
     '';
   });
   t3Pair = pkgs.callPackage ./pkgs/t3-pair/package.nix { inherit t3code; };
-  llmToolkit = pkgs.callPackage ./pkgs/llm-toolkit/package.nix { };
   wisprFlow = pkgs.callPackage ./pkgs/wispr-flow/package.nix { };
 in
 
@@ -46,11 +45,6 @@ in
     # module from users.users.<name> (configuration.nix).
 
     home.packages = [
-      # `llm`: CLI + TUI of the llm-toolkit daemon (service: systemd.user.services.llm-toolkit
-      # below). `llm tui` shows the e-INFRA request queue and the OCR queue; `llm ocr ...` is
-      # what OpenCode's ocr_image/ocr_pdf tools call; `local-ocr` is the old name for it.
-      llmToolkit
-
       # Wispr Flow dictation (pkgs/wispr-flow, pinned AppImage).
       wisprFlow
 
@@ -176,17 +170,13 @@ in
       })
     ];
 
-    # OpenCode auto-discovers this global plugin. Pin the executable to the
-    # same Nix package instead of relying on PATH in GUI/agent environments.
-    # (Renamed from local-ocr.js; Home Manager drops the old link.)
-    home.file.".config/opencode/plugins/llm-toolkit-ocr.js".text =
-      builtins.replaceStrings [ "__LLM__" ] [ "${llmToolkit}/bin/llm" ]
-        (builtins.readFile ./pkgs/llm-toolkit/opencode-plugin.js);
-
     # ~/.local/bin is already on PATH and, unlike /etc/profiles, is refreshed by
     # standalone Home Manager activation too. Keep the manual CLIs in step.
-    home.file.".local/bin/llm".source = "${llmToolkit}/bin/llm";
-    home.file.".local/bin/local-ocr".source = "${llmToolkit}/bin/local-ocr";
+    # `local-ocr` is the old name of `llm ocr`.
+    home.file.".local/bin/llm".source = "${pkgs.lib.getExe pkgs.llm-toolkit}";
+    home.file.".local/bin/local-ocr".source = pkgs.writeShellScript "local-ocr" ''
+      exec ${pkgs.lib.getExe pkgs.llm-toolkit} ocr "$@"
+    '';
 
     programs.git = {
       package = pkgs.gitFull;
@@ -253,40 +243,31 @@ in
       };
     };
     
-    # The llm-toolkit daemon: one idle-cheap process (a few MB, no wakeups) hosting
+    # llm-toolkit (github:KoMatrich/llm-toolkit, module from flake.nix): one
+    # idle-cheap daemon hosting
     #  - proxy: queues opencode's requests to llm.ai.e-infra.cz so they stay under
     #    the key's max_parallel_requests limit (4) instead of being rejected, which
     #    left T3 Code threads stuck "running". opencode.json points
-    #    provider.llm.options.baseURL at 127.0.0.1:4141, as it did for the old
-    #    einfra-gate. Status: curl 127.0.0.1:4141/_gate/status
+    #    provider.llm.options.baseURL at 127.0.0.1:4141. The proxy sends the key
+    #    from the sops secret llm/api_key (apps/llm.nix), so the apiKey in
+    #    opencode.json is only a placeholder. Status: curl 127.0.0.1:4141/_gate/status
     #  - ocr: a one-job-at-a-time queue in front of PaddleOCR-VL (llama.cpp, GPU with
-    #    CPU fallback), started on demand and unloaded after LLM_OCR_IDLE_SECS idle.
-    # Watch both with `llm tui`. Docs and settings: docs/LLM-TOOLKIT.md.
+    #    CPU fallback), started on demand and unloaded after 90 s idle.
+    # `llm tui` watches both, `llm ocr ...` is what OpenCode's ocr_image/ocr_pdf tools
+    # call. Docs and settings: docs/LLM-TOOLKIT.md and the repo's README.
     # Restarting it cuts any generation in progress.
+    services.llm-toolkit = {
+      enable = true;
+      package = pkgs.llm-toolkit;
+      proxy.apiKeyFile = osConfig.sops.secrets."llm/api_key".path;
+      # The CUDA llama.cpp from apps/llm.nix, through the system profile so a
+      # rebuild updates it without touching this unit.
+      ocr.llamaServer = "/run/current-system/sw/bin/llama-server";
+      opencodePlugin.enable = true;
+    };
     systemd.user.services.llm-toolkit = {
-      Unit = {
-        Description = "LLM toolkit (e-INFRA request queue + on-demand OCR)";
-        Before = [ "t3code.service" ];
-      };
-      Install.WantedBy = [ "default.target" ];
+      Unit.Before = [ "t3code.service" ];
       Service = {
-        ExecStart = "${pkgs.lib.getExe llmToolkit} daemon";
-        Environment = [
-          "LLM_MODULES=proxy,ocr"
-          "LLM_PROXY_HOST=127.0.0.1"
-          "LLM_PROXY_PORT=4141"
-          "LLM_PROXY_UPSTREAM=https://llm.ai.e-infra.cz"
-          "LLM_PROXY_SLOTS=4"
-          # The CUDA llama.cpp from apps/llm.nix. Through the system profile, so
-          # a rebuild updates it without touching this unit.
-          "LLM_OCR_LLAMA_SERVER=/run/current-system/sw/bin/llama-server"
-          "LLM_OCR_CONCURRENCY=1"
-          "LLM_OCR_IDLE_SECS=90"
-        ];
-        Restart = "on-failure";
-        RestartSec = 2;
-        NoNewPrivileges = true;
-        PrivateTmp = true;
         # The OCR engine (a child process) is the only big thing here: ~0.7 GiB
         # on the GPU path, ~2.5 GiB on the CPU path. A runaway ends at the cap.
         MemoryHigh = "4G";

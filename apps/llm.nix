@@ -1,6 +1,15 @@
 { config, lib, pkgs, ... }:
 
 {
+  # Upstream API key of the e-INFRA endpoint, sent by the llm-toolkit proxy
+  # (home.nix, services.llm-toolkit.proxy.apiKeyFile). Edit with
+  # `sops secrets/llm.yaml`.
+  sops.secrets."llm/api_key" = {
+    sopsFile = ../secrets/llm.yaml;
+    owner = config.local.user;
+    mode = "0400";
+  };
+
   # Local LLM daemon for opencode: swaps the loaded model per-request
   # (gpt-oss:20b vs qwen3:4b), unlike llama-server which serves one
   # already-loaded model at a time.

@@ -26,6 +26,15 @@
     # unfollowed lock entry is only what upstream tests/caches against.
     claude-code-nix.url = "github:sadjow/claude-code-nix";
 
+    # llm-toolkit: queueing e-INFRA proxy + on-demand OCR daemon (our own repo,
+    # https://github.com/KoMatrich/llm-toolkit). Overlay (pkgs.llm-toolkit) and
+    # Home Manager module (services.llm-toolkit, used in home.nix) are wired in
+    # `outputs` below. Following our nixpkgs is safe: it builds from source
+    # against whatever package set it is given. Pick up new commits with
+    # `nix flake update llm-toolkit`; `update` and the weekly auto-update do too.
+    llm-toolkit.url = "github:KoMatrich/llm-toolkit";
+    llm-toolkit.inputs.nixpkgs.follows = "nixpkgs";
+
     # T3 Code (t3.codes) -- our fork of clementpoiret/t3code-flake, which wraps
     # the official release AppImage and bumps itself daily. Applied as an
     # overlay below and installed as pkgs.t3code-desktop in home.nix. Following
@@ -47,6 +56,7 @@
     disko,
     claude-code-nix,
     t3code,
+    llm-toolkit,
     sops-nix,
     ...
     }:
@@ -62,11 +72,13 @@
             nixpkgs.overlays = [
               claude-code-nix.overlays.default
               t3code.overlays.default
+              llm-toolkit.overlays.default
               # Claude Desktop (Anthropic's Linux beta, only shipped as a .deb),
               # repackaged in-repo; update procedure in its package.nix.
               (final: _prev: { claude-desktop = final.callPackage ./pkgs/claude-desktop/package.nix { }; })
             ];
           }
+          { home-manager.sharedModules = [ llm-toolkit.homeManagerModules.default ]; }
           disko.nixosModules.disko
           home-manager.nixosModules.home-manager
           impermanence.nixosModules.impermanence

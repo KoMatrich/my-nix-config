@@ -83,6 +83,26 @@
         "type": "github"
       }
     },
+    "llm-toolkit": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797919664,
+        "narHash": "sha256-Z16zj+t2WLFXz+Q3OuwEV8xNRnYLHvsPCgoHPomrgKQ=",
+        "owner": "KoMatrich",
+        "repo": "llm-toolkit",
+        "rev": "8713f66e6e09e2be58efb3e7396efccfdf78ea18",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KoMatrich",
+        "repo": "llm-toolkit",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797493581,
@@ -121,6 +141,7 @@
         "disko": "disko",
         "home-manager": "home-manager",
         "impermanence": "impermanence",
+        "llm-toolkit": "llm-toolkit",
         "nixpkgs": "nixpkgs_2",
         "sops-nix": "sops-nix",
         "t3code": "t3code"
