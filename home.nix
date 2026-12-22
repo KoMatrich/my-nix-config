@@ -221,12 +221,16 @@ in
     programs.kitty.enable = true;
     programs.kitty.settings = {
       allow_remote_control = "socket-only";
+    # No enableSshSupport: SSH keys come from GNOME's gcr-ssh-agent (passphrases
+    # in the login keyring). With it on, home-manager's set-SSH_AUTH_SOCK
+    # service races gcr's own `set-environment` and can leave apps (T3 Code's
+    # `ssh localhost`, BatchMode) pointing at this agent, which holds no keys:
+    # the key file is encrypted, so ssh fails and T3 asks for a passphrase.
       listen_on = "unix:/tmp/kitty-{kitty_pid}";
     };
 
     services.gpg-agent = {
       enable = true;
-      enableSshSupport = true;
       defaultCacheTtl = 1800;
     };
 
