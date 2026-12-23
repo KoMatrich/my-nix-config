@@ -79,6 +79,12 @@ in
       # assume `python3` exists. Project dependencies still belong in the
       # project dev shell, whose python shadows this one.
       pkgs.python3
+      # Number-theory / formal-math tooling (Erdős-problem work): PARI/GP for
+      # factoring and sigma(n), gcc for one-off search programs, elan as the
+      # Lean version manager (Lean + Mathlib are fetched per project by elan).
+      pkgs.pari
+      pkgs.gcc
+      pkgs.elan
       pkgs.jq
       pkgs.libnotify
 
