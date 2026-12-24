@@ -9,7 +9,8 @@
 { config, lib, pkgs, ... }:
 let
   # Godot dlopen's everything at runtime — all libs go in LD_LIBRARY_PATH.
-  # The binary's only DT_NEEDED entries are standard libc components.
+  # Up to 4.7 the binary's only DT_NEEDED entries are standard libc components;
+  # 4.8 also links libdbus and libudev, hence buildInputs below.
   godotLibs = with pkgs; [
     fontconfig
     wayland
@@ -47,6 +48,8 @@ let
 
       nativeBuildInputs = with pkgs; [ autoPatchelfHook unzip makeWrapper ];
 
+      buildInputs = map lib.getLib [ pkgs.dbus pkgs.udev ];
+
       unpackPhase = "unzip $src";
 
       installPhase = ''
@@ -68,5 +71,6 @@ in
     (mkGodot { version = "4.4";   hash = "sha256-BdLE1vm1KmIN9Li5vdUROhpT6oP27dFgQtYJ/STsdaQ="; })
     (mkGodot { version = "4.5.1"; hash = "sha256-AuxT0cx9u5zGNVOTxhuatD0SRHUaEk8QJIpIAoMHiM0="; })
     (mkGodot { version = "4.7";   hash = "sha256-CxpsVMLGGcEuFp/pJB7dpLgQgLUZRRzsKYS/DSxstzw="; })
+    (mkGodot { version = "4.8";   hash = "sha256-32zBqh2rc65hv+lgeky82OnYMS8cJ5K8cjTCw7s7iJM="; })
   ];
 }
