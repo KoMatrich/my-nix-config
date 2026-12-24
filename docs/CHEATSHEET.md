@@ -57,13 +57,15 @@ Ethernet cable and charger plugged in. `pc-sleep` suspends even while
 Moonlight on the phone or another computer, with Tailscale on: host
 `100.123.171.86`. Pairing and tips: [REMOTE-DESKTOP.md](REMOTE-DESKTOP.md).
 
-## Sandboxed agent
+## Isolated agent
 
 | Command | What it does |
 |---|---|
-| `claude-sandboxed` | Claude Code that can only write to the current directory, with no SSH keys, secrets, LAN or Tailscale; has the CTF skills. Plain `claude` is unchanged |
+| `claude-vm` | Claude Code in a throwaway virtual machine, on a copy of the project. No network except the Claude API and Nix packages; the result comes back as branches `sandbox/...` to review |
+| `claude-vm --allow <host>` | The same, with one host open; `--internet` for all public addresses |
+| `claude-vm --shell` | A shell in such a machine instead of Claude |
 
-First run: `/login`. Limits and the T3 Code setup: [AGENT-SANDBOX.md](AGENT-SANDBOX.md).
+Plain `claude` is unchanged. First use, how it is isolated and limits: [AGENT-VM.md](AGENT-VM.md).
 
 ## T3 Code pairing
 

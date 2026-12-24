@@ -1,5 +1,5 @@
 # Launcher of the claude-vm virtual machine. apps/agent-vm.nix puts the
-# variables written as @name@ in and wraps it. Usage: docs/AGENT-SANDBOX.md
+# variables written as @name@ in and wraps it. Usage: docs/AGENT-VM.md
 #
 # Three processes, each with only what it needs:
 #   gateway  has the network and the Claude login, but no files
@@ -61,7 +61,7 @@ available=$(awk '/^MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)
 [ "$available" -gt "$memory" ] ||
   die "only $available GiB of memory is free, the VM wants $memory; close something or use --memory"
 if [ ! -r "$token_file" ] || [ "$(<"$token_file")" = unset ]; then
-  $shell || die "no Claude login for the VM yet, see \"First use\" in /etc/nixos/docs/AGENT-SANDBOX.md"
+  $shell || die "no Claude login for the VM yet, see \"First use\" in /etc/nixos/docs/AGENT-VM.md"
 fi
 
 # ---- Session directory ----
@@ -330,6 +330,9 @@ if [ ! -s "$bundle" ]; then
   keep=false
   exit "$status"
 fi
+
+# Git also follows a file that says "gitdir: <path>", to any repository here.
+[[ $(head -c 16 "$bundle" | tr -d '\0') =~ ^'# v'[23]' git bundle'$ ]] || die "the result is damaged"
 
 prefix=refs/heads/sandbox/$id
 isolated_git -C "$repo" fetch -q --no-tags --no-write-fetch-head "$bundle" "+refs/heads/*:$prefix/*" ||

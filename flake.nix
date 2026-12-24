@@ -48,12 +48,7 @@
     sops-nix.url = "github:Mic92/sops-nix";
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
 
-    # agent-sandbox.nix: bubblewrap wrapper behind the optional
-    # `claude-sandboxed` command, see apps/agent-sandbox.nix.
-    agent-sandbox.url = "github:archie-judd/agent-sandbox.nix";
-    agent-sandbox.inputs.nixpkgs.follows = "nixpkgs";
-
-    # ctf-skills: CTF instructions for the sandboxed Claude. Pinned to a commit
+    # ctf-skills: CTF instructions for Claude in the claude-vm VM. Pinned to a commit
     # on purpose, so the weekly auto-update cannot bring in unread instructions
     # for an agent. To update: read the diff on GitHub, then change the hash.
     ctf-skills.url = "github:ljagiello/ctf-skills/4d8e6e7807b56c1f2e2735afcff495e7aae7c9ab";
@@ -69,7 +64,6 @@
     t3code,
     llm-toolkit,
     sops-nix,
-    agent-sandbox,
     ctf-skills,
     ...
     }:
@@ -80,8 +74,8 @@
       # Named after networking.hostName so `nh os switch` / `nixos-rebuild
       # --flake /etc/nixos` resolve it automatically.
       nixosConfigurations."BLACK-BOX" = nixpkgs.lib.nixosSystem {
-        # Only for apps/agent-sandbox.nix.
-        specialArgs = { inherit agent-sandbox ctf-skills; };
+        # Only for apps/agent-vm.nix.
+        specialArgs = { inherit ctf-skills; };
         modules = [
           {
             nixpkgs.overlays = [

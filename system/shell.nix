@@ -66,7 +66,7 @@ let
     { name = "iphone-wifi-sync"; desc = "on/off/status: allow Wi-Fi backups (run once with the phone on USB)"; }
     { name = "iphone-sync"; desc = "Copy new iPhone photos to ~/Pictures/<phone name> + daily backup; runs automatically every 30 min when the phone is reachable"; }
     { name = "t3-pair"; desc = "QR code to pair the phone with T3 Code over Tailscale; `t3-pair desktop` for the desktop app. A notification warns a week before a pairing expires"; }
-    { name = "claude-sandboxed"; desc = "Claude Code in a sandbox: only the current directory is writable, no keys, secrets, LAN or Tailscale (docs/AGENT-SANDBOX.md)"; }
+    { name = "claude-vm"; desc = "Claude Code in a throwaway virtual machine on a copy of the project, no network but the Claude API; the result comes back as git branches (docs/AGENT-VM.md)"; }
     { name = "cheat"; desc = "This help"; }
   ];
 
