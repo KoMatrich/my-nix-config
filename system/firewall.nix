@@ -19,7 +19,11 @@
 { config, lib, pkgs, ... }:
 let
   devPorts = [ 3000 5174 ];
-  tailnetOnlyTCPPorts = [ 22 3773 ];
+  # Sunshine remote desktop (apps/remote-desktop.nix): pairing/launch over
+  # HTTPS + HTTP and RTSP on TCP; video, control and audio on UDP.
+  sunshineTCPPorts = [ 47984 47989 48010 ];
+  sunshineUDPPorts = [ 47998 47999 48000 ];
+  tailnetOnlyTCPPorts = [ 22 3773 ] ++ sunshineTCPPorts;
 
   # Listening sockets that are meant to stay blocked, so `devport check` does
   # not list them (`devport check --all` still does). Sockets bound only to
@@ -27,6 +31,7 @@ let
   # automatically, by address.
   ignoredPorts = [
     { proto = "tcp"; port = 9993; reason = "ZeroTier local control API (loopback use, needs auth token)"; }
+    { proto = "tcp"; port = 47990; reason = "Sunshine web UI (this machine only)"; }
   ];
   ignoreFile = pkgs.writeText "devport-ignore.json" (builtins.toJSON ignoredPorts);
 
@@ -171,8 +176,10 @@ in
     # your own authorized devices. `zt+` matches every ZeroTier interface.
     # SSH (22) accepts Linux password logins over Tailscale only. T3 Code
     # (3773) listens on 0.0.0.0 and drives an agent with shell access: both
-    # are reachable over Tailscale only, never the LAN or ZeroTier.
+    # are reachable over Tailscale only, never the LAN or ZeroTier. Same for
+    # Sunshine, which gives full control of the desktop.
     interfaces."tailscale0".allowedTCPPorts = devPorts ++ tailnetOnlyTCPPorts;
+    interfaces."tailscale0".allowedUDPPorts = sunshineUDPPorts;
     interfaces."zt+".allowedTCPPorts = devPorts;
 
     # Ethernet port shared via NetworkManager ("Share to other computers",

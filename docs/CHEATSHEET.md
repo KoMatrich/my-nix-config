@@ -52,6 +52,11 @@ Linux user and password. Waking only works from the home network, with the
 Ethernet cable and charger plugged in. `pc-sleep` suspends even while
 `stay-awake` is blocking, so running jobs pause until you wake the machine.
 
+## Remote desktop
+
+Moonlight on the phone or another computer, with Tailscale on: host
+`100.123.171.86`. Pairing and tips: [REMOTE-DESKTOP.md](REMOTE-DESKTOP.md).
+
 ## Sandboxed agent
 
 | Command | What it does |

@@ -37,6 +37,7 @@
       ./apps/gamedev.nix
       ./apps/quest.nix          # Meta Quest dev: adb + WiVRn streaming
       ./apps/tailscale.nix
+      ./apps/remote-desktop.nix # Sunshine host for Moonlight clients, over Tailscale
       ./apps/iphone.nix         # iPhone USB access + `iphone-backup` (USB/Wi-Fi)
       ./apps/llm.nix
       ./apps/mcp.nix            # MCP servers for Claude Code/OpenCode, tokens via sops-nix
