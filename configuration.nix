@@ -212,6 +212,7 @@
 
     pkgs.lshw
 
+    pkgs.libsecret # `secret-tool`: read/write the GNOME keyring (e.g. saved SMB passwords)
     pkgs.pre-commit
     pkgs.at
 
