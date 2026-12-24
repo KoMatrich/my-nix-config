@@ -54,6 +54,7 @@ let
       if [ -n "$(git rev-list -n1 --branches --not "$base")" ]; then
         git bundle create -q - --branches --not "$base"
       fi
+      sync # the launcher just switches the machine off
     '';
   };
 
@@ -66,6 +67,7 @@ let
       rm ~/project.bundle
       git -C ~/project remote remove origin
       git -C ~/project rev-parse HEAD > ~/.claude-vm-base
+      sync
     '';
   };
 in
@@ -84,14 +86,19 @@ in
     };
     kernelParams = [ "console=ttyS0" "panic=-1" ];
     # The session dies with the machine; make sure a crash ends it.
-    kernel.sysctl."kernel.panic_on_oops" = 1;
+    kernel.sysctl = {
+      "kernel.panic_on_oops" = 1;
+      # Write to the disk within 2 s, for `claude-vm --resume` after a crash.
+      "vm.dirty_expire_centisecs" = 100;
+      "vm.dirty_writeback_centisecs" = 100;
+    };
   };
   fileSystems = {
     "/" = {
       device = "/dev/disk/by-id/virtio-scratch";
       fsType = "ext4";
       autoFormat = true;
-      options = [ "discard" "noatime" ];
+      options = [ "discard" "noatime" "commit=1" ]; # seconds, see dirty_expire above
     };
     "/nix/.ro-store" = {
       device = "/dev/disk/by-id/virtio-store";
@@ -180,7 +187,7 @@ in
     # Tell Nix what is in the store image.
     register-store = {
       wantedBy = [ "multi-user.target" ];
-      before = [ "sshd.service" "nix-daemon.service" "nix-daemon.socket" ];
+      before = [ "sshd.service" "nix-daemon.service" ];
       requiredBy = [ "sshd.service" ];
       serviceConfig.Type = "oneshot";
       script = ''

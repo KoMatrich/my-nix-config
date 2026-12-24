@@ -66,16 +66,22 @@ fi
 
 # ---- Session directory ----
 
+mkdir -p "$cache/images" "$cache/sessions"
+chmod 700 "$cache"
+exec 6>"$cache/lock" # one launcher at a time until the new session is locked
+flock 6
 if [ -n "$resume" ]; then
   id=$resume
   [[ $id =~ ^[0-9-]+$ && -e $cache/sessions/$id/ready ]] || die "no such session: $id"
 else
   id=$(date +%Y%m%d-%H%M%S)
+  until mkdir "$cache/sessions/$id" 2>/dev/null; do
+    sleep 1
+    id=$(date +%Y%m%d-%H%M%S)
+  done
 fi
 session=$cache/sessions/$id
 repo=$session/repo.git
-mkdir -p "$cache/images" "$session"
-chmod 700 "$cache" "$session"
 exec 8>"$session/lock"
 flock -n 8 || die "session $id is already running"
 
@@ -90,6 +96,8 @@ for other in "$cache"/sessions/*/; do
   fi
 done
 
+exec 6>&-
+
 run=${XDG_RUNTIME_DIR:?}/claude-vm/$id # in memory, so the key never hits the disk
 mkdir -p "$run/sock"
 chmod 700 "$run"
@@ -98,8 +106,10 @@ pids=()
 keep=false
 # shellcheck disable=SC2329 # called by the trap
 cleanup() {
-  [ ${#pids[@]} -eq 0 ] || kill "${pids[@]}" 2>/dev/null || true
-  wait 2>/dev/null || true
+  for pid in "${pids[@]}"; do
+    kill "$pid" 2>/dev/null || continue
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+  done
   rm -rf "$run"
   if $keep; then
     say "the session is kept, try again with: claude-vm --resume $id"
@@ -202,7 +212,10 @@ fi
 gateway_args=(-socket /run/vm/gateway.sock -refuse "$refuse" -allow "$(IFS=,; echo "${allow[*]}")")
 ! $internet || gateway_args+=(-internet)
 login=$token_file
-[ -r "$login" ] || login=<(echo unset)
+if [ ! -r "$login" ]; then # only with --shell, see above
+  login=$run/no-login
+  echo unset >"$login"
+fi
 
 # setsid: closing the terminal must not end these two before the work is back.
 setsid bwrap --unshare-all --share-net --die-with-parent --new-session --clearenv --cap-drop ALL \
@@ -214,6 +227,7 @@ setsid bwrap --unshare-all --share-net --die-with-parent --new-session --clearen
   <"$login" >"$run/gateway.log" 2>&1 8>&- &
 gateway_pid=$!
 pids+=("$gateway_pid")
+disown # no job messages from bash when it ends
 for _ in $(seq 100); do
   [ ! -S "$run/sock/gateway.sock" ] || break
   kill -0 "$gateway_pid" 2>/dev/null || die "the gateway did not start: $(<"$run/gateway.log")"
@@ -226,6 +240,9 @@ ssh-keygen -q -t ed25519 -N '' -C '' -f "$run/key"
 kernel_args="$(<"$guest/system/kernel-params") init=$(readlink -f "$guest/system")/init"
 kernel_args+=" claude_vm.key=$(cut -d ' ' -f 2 "$run/key.pub") claude_vm.closure=$(readlink -f "$guest/closure")"
 
+# cache=unsafe only skips waiting for the disk; ZFS keeps the order of writes, so
+# a kept disk stays readable.
+#
 # No nested virtualization (vmx, svm): it would hand the VM a large extra part
 # of the host kernel to attack.
 setsid bwrap --args 9 --unshare-all --die-with-parent --new-session --clearenv --cap-drop ALL \
@@ -251,18 +268,19 @@ setsid bwrap --args 9 --unshare-all --die-with-parent --new-session --clearenv -
   > >(head -c 1000000 >"$session/console.log" && cat >/dev/null) 2>&1 &
 vm_pid=$!
 pids+=("$vm_pid")
+disown
 
-vm_ssh() {
-  ssh -F none -i "$run/key" -o IdentitiesOnly=yes -o IdentityAgent=none \
-    -o ProxyCommand="socat - UNIX-CONNECT:$run/sock/ssh.sock" \
-    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null \
-    -o UpdateHostKeys=no -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes \
-    -o EscapeChar=none -o ServerAliveInterval=20 -o LogLevel=ERROR "$@"
-}
+vm_ssh=(
+  ssh -F none -i "$run/key" -o IdentitiesOnly=yes -o IdentityAgent=none
+  -o ProxyCommand="socat - UNIX-CONNECT:$run/sock/ssh.sock"
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null
+  -o UpdateHostKeys=no -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes
+  -o EscapeChar=none -o ServerAliveInterval=20 -o LogLevel=ERROR
+)
 
 say "starting the VM (session $id)..."
 started=$SECONDS
-until vm_ssh -o ConnectTimeout=5 agent@vm true 2>/dev/null </dev/null; do
+until "${vm_ssh[@]}" -o ConnectTimeout=5 agent@vm true 2>/dev/null </dev/null; do
   if ! kill -0 "$vm_pid" 2>/dev/null || [ $((SECONDS - started)) -gt 90 ]; then
     tail -n 20 "$session/console.log" | tr -cd '[:print:]\n' >&2
     die "the VM did not start"
@@ -271,7 +289,7 @@ until vm_ssh -o ConnectTimeout=5 agent@vm true 2>/dev/null </dev/null; do
 done
 
 if [ -z "$resume" ]; then
-  vm_ssh agent@vm claude-vm-import <"$session/project.bundle" || die "the project could not be copied into the VM"
+  "${vm_ssh[@]}" agent@vm claude-vm-import <"$session/project.bundle" || die "the project could not be copied into the VM"
   rm "$session/project.bundle"
   touch "$session/ready"
 fi
@@ -280,7 +298,6 @@ fi
 
 # From here on the VM holds work: whatever ends the session, fetch it first.
 keep=true
-trap : INT TERM HUP
 
 allowed="nothing else"
 [ ${#allow[@]} -eq 0 ] || allowed="${allow[*]}"
@@ -291,14 +308,22 @@ remote+="; export CLAUDE_VM_ALLOWED=$(printf %q "$allowed") COLORTERM=$(printf %
 remote+="; exec $(printf '%q ' "${command[@]}")"
 tty=-T
 if [ -t 0 ] && [ -t 1 ]; then tty=-t; fi
+# In the background, because bash only reacts to signals while it waits like
+# this. When the terminal is closed, writing to it would fail, too.
+"${vm_ssh[@]}" $tty agent@vm "exec bash -lc $(printf %q "$remote")" <&0 &
+session_pid=$!
+trap 'kill "$session_pid" 2>/dev/null || true' INT TERM
+trap 'exec >/dev/null 2>&1; kill "$session_pid" 2>/dev/null || true' HUP
 status=0
-vm_ssh $tty agent@vm "exec bash -lc $(printf %q "$remote")" || status=$?
+wait "$session_pid" || status=$?
+while kill -0 "$session_pid" 2>/dev/null; do wait "$session_pid" || status=$?; done
 
 # ---- Result: a git bundle, checked and stored as branches, never checked out ----
 
+kill -0 "$vm_pid" 2>/dev/null || die "the VM stopped before its work was fetched"
 say "fetching the result..."
 bundle=$session/result.bundle
-vm_ssh agent@vm claude-vm-export </dev/null | head -c "$max_result" >"$bundle" ||
+"${vm_ssh[@]}" agent@vm claude-vm-export </dev/null | head -c "$max_result" >"$bundle" ||
   die "the result could not be fetched"
 if [ ! -s "$bundle" ]; then
   say "nothing was changed"
@@ -307,7 +332,7 @@ if [ ! -s "$bundle" ]; then
 fi
 
 prefix=refs/heads/sandbox/$id
-isolated_git -C "$repo" fetch -q --no-tags --no-write-fetch-head "$bundle" "refs/heads/*:$prefix/*" ||
+isolated_git -C "$repo" fetch -q --no-tags --no-write-fetch-head "$bundle" "+refs/heads/*:$prefix/*" ||
   die "the result is damaged"
 [ "$(isolated_git -C "$repo" for-each-ref "$prefix/" | wc -l)" -le 50 ] ||
   die "the VM returned more than 50 branches; look at them in $repo"
@@ -316,26 +341,36 @@ if [ "$kind" = git ]; then
   git -C "$top" -c fetch.fsckObjects=true -c protocol.file.allow=always fetch -q --no-tags --no-prune \
     --no-write-fetch-head --no-recurse-submodules --no-auto-maintenance "$repo" "$prefix/*:$prefix/*" ||
     die "the result could not be stored in $top"
-  keep=false
-  isolated_git -C "$repo" for-each-ref --format='%(refname:lstrip=2)' "$prefix/" | while read -r branch; do
-    say "result in branch $branch. Review: git diff ${snapshot:0:12} $branch"
-  done
 else
+  # A plain folder has no branches: the result is a new folder next to it,
+  # with a copy for each branch.
   copy=$top-sandbox-$id
-  mkdir "$copy"
-  GIT_DIR=$repo GIT_WORK_TREE=$copy GIT_INDEX_FILE=$session/index.result \
-    isolated_git checkout -q -f "$prefix/work" -- . || die "the result could not be written to $copy"
-  keep=false
-  say "result in $copy. Review: git diff --no-index $top $copy"
+  mkdir "$copy" || die "the result could not be written to $copy"
+  while read -r branch; do
+    mkdir -p "$copy/$branch"
+    if ! GIT_DIR=$repo isolated_git read-tree --index-output="$session/index" "$prefix/$branch" ||
+      ! GIT_DIR=$repo GIT_WORK_TREE=$copy/$branch GIT_INDEX_FILE=$session/index isolated_git checkout-index -q -a -f; then
+      rm -rf "$copy"
+      die "the result could not be written to $copy"
+    fi
+  done < <(isolated_git -C "$repo" for-each-ref --format='%(refname:lstrip=4)' "$prefix/")
 fi
+keep=false
 
-isolated_git -C "$repo" for-each-ref --format='%(refname)' "$prefix/" | while read -r branch; do
-  isolated_git -C "$repo" diff --no-ext-diff --no-textconv --stat=100 "$snapshot" "$branch" >&2
-  isolated_git -C "$repo" diff --no-ext-diff --no-textconv --name-only "$snapshot" "$branch"
-done | grep -E '(^"?|/)(\.envrc|\.mcp\.json|\.gitattributes|\.gitmodules|\.pre-commit-config\.yaml|(\.claude|\.vscode|\.idea|\.zed|\.husky|\.githooks|\.devcontainer)/.*)"?$' |
-  sort -u >"$session/automatic" || true
+while read -r branch; do
+  if [ "$kind" = git ]; then
+    say "result in branch sandbox/$id/$branch. Review: git diff ${snapshot:0:12} sandbox/$id/$branch"
+  else
+    say "result in $copy/$branch. Review: git diff --no-index $top $copy/$branch"
+  fi
+  isolated_git -C "$repo" diff --no-ext-diff --no-textconv --stat=100 "$snapshot" "$prefix/$branch" >&2
+  isolated_git -C "$repo" diff --no-ext-diff --no-textconv --name-only "$snapshot" "$prefix/$branch" >>"$session/changed"
+done < <(isolated_git -C "$repo" for-each-ref --format='%(refname:lstrip=4)' "$prefix/")
+
+grep -E '(^"?|/)(\.envrc|flake\.(nix|lock)|(shell|default)\.nix|(CLAUDE|CLAUDE\.local|AGENTS)\.md|\.mcp\.json|\.gitattributes|\.gitmodules|\.pre-commit-config\.yaml|(\.claude|\.vscode|\.idea|\.zed|\.husky|\.githooks|\.devcontainer)/.*)"?$' \
+  "$session/changed" | sort -u >"$session/automatic" || true
 if [ -s "$session/automatic" ]; then
-  say "read these first, they can run commands as soon as you open or enter the project:"
+  say "read these first, your tools load them by themselves when you open or enter the project:"
   sed 's/^/  /' "$session/automatic" >&2
 fi
 exit "$status"
