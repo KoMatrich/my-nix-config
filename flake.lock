@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "agent-sandbox": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797962255,
+        "narHash": "sha256-AjkAtttwen97QRyOKRCAKMiChh70Im0Hrzn/4XraEvk=",
+        "owner": "archie-judd",
+        "repo": "agent-sandbox.nix",
+        "rev": "317dc14cda8695367bc272b760e1da4b1ce38c21",
+        "type": "github"
+      },
+      "original": {
+        "owner": "archie-judd",
+        "repo": "agent-sandbox.nix",
+        "type": "github"
+      }
+    },
     "claude-code-nix": {
       "inputs": {
         "nixpkgs": "nixpkgs",
@@ -16,6 +36,23 @@
       "original": {
         "owner": "sadjow",
         "repo": "claude-code-nix",
+        "type": "github"
+      }
+    },
+    "ctf-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798092478,
+        "narHash": "sha256-gm6uXUAo6IXqa6XHzuSQQvZwrQrwhDJjXRzc3LZ5QDc=",
+        "owner": "ljagiello",
+        "repo": "ctf-skills",
+        "rev": "4d8e6e7807b56c1f2e2735afcff495e7aae7c9ab",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ljagiello",
+        "repo": "ctf-skills",
+        "rev": "4d8e6e7807b56c1f2e2735afcff495e7aae7c9ab",
         "type": "github"
       }
     },
@@ -137,7 +174,9 @@
     },
     "root": {
       "inputs": {
+        "agent-sandbox": "agent-sandbox",
         "claude-code-nix": "claude-code-nix",
+        "ctf-skills": "ctf-skills",
         "disko": "disko",
         "home-manager": "home-manager",
         "impermanence": "impermanence",

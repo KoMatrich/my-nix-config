@@ -40,6 +40,8 @@
       ./apps/iphone.nix         # iPhone USB access + `iphone-backup` (USB/Wi-Fi)
       ./apps/llm.nix
       ./apps/mcp.nix            # MCP servers for Claude Code/OpenCode, tokens via sops-nix
+      ./apps/agent-sandbox.nix  # optional `claude-sandboxed` + CTF skills
+      ./apps/agent-vm.nix       # optional `claude-vm`: Claude Code in a throwaway VM
       ./apps/obs.nix            # OBS Studio screen + mic recording
       ./apps/electronics.nix    # KiCad, SDCC + stm8flash, ST-Link udev rules
 
@@ -213,6 +215,7 @@
     pkgs.lshw
 
     pkgs.libsecret # `secret-tool`: read/write the GNOME keyring (e.g. saved SMB passwords)
+
     pkgs.pre-commit
     pkgs.at
 

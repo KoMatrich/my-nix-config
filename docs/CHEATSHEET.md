@@ -52,6 +52,14 @@ Linux user and password. Waking only works from the home network, with the
 Ethernet cable and charger plugged in. `pc-sleep` suspends even while
 `stay-awake` is blocking, so running jobs pause until you wake the machine.
 
+## Sandboxed agent
+
+| Command | What it does |
+|---|---|
+| `claude-sandboxed` | Claude Code that can only write to the current directory, with no SSH keys, secrets, LAN or Tailscale; has the CTF skills. Plain `claude` is unchanged |
+
+First run: `/login`. Limits and the T3 Code setup: [AGENT-SANDBOX.md](AGENT-SANDBOX.md).
+
 ## T3 Code pairing
 
 Pairings last 60 days. A desktop notification appears a week before one
